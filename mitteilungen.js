@@ -5,6 +5,7 @@
 (function () {
   /* ---------- Neuigkeiten je Version (neueste zuerst) ---------- */
   const NEU = [
+    { v: '2.17.2', datum: '2026-12-03', de: ['Erster Start: Zuerst wählst du die Sprache, danach zeigt das Programm deine Version und was neu ist.', 'Einrichtung: Wenn du Gemini, Google oder dein E-Mail-Postfach verbunden hast, geht es von selbst an derselben Stelle der Einrichtung weiter.'], ar: ['أول تشغيل: أول شي بتختار اللغة، وبعدها البرنامج بيورجيك نسختك وشو الجديد فيها.', 'الإعداد: لما تربط Gemini أو Google أو الإيميل، البرنامج بيرجعك لحالو لنفس المكان بالإعداد.'] },
     { v: '2.17.1', datum: '2026-11-25', de: [
         'Übersicht: Der Willkommens-Hinweis erscheint nur noch beim allerersten Start – nach der Einrichtung ist er weg.'
       ], ar: [
@@ -203,7 +204,7 @@
   }
 
   /* ---------- Fenster „Neu in dieser Version“ ---------- */
-  function neuFenster(seit, alle) {
+  function neuFenster(seit, alle, erst) {
     const cur = NEU[0].v;
     // seit = zuletzt gesehene Version; ohne (erster Start mit dieser Funktion) nur die aktuelle Version
     const eintr = alle ? NEU.slice(0, 3) : seit ? NEU.filter(n => vcmp(n.v, seit) > 0) : NEU.slice(0, 1);
@@ -211,22 +212,43 @@
     if (typeof closeModal === 'function') closeModal();
     const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'modal';
     const ar = AR();
-    bg.innerHTML = `<div class="modal neuwin"><div class="neuhero"><span class="neulogo">${icon('update')}</span><div><div class="small muted">${ar ? 'تم التحديث' : 'Update installiert'}</div><h3>${ar ? 'الجديد بالنسخة ' : 'Neu in Version '}${esc(cur)}</h3></div></div>
+    bg.innerHTML = `<div class="modal neuwin"><div class="neuhero"><span class="neulogo">${icon('update')}</span><div><div class="small muted">${erst ? (ar ? 'أهلاً فيك – هاي النسخة المثبتة' : 'Willkommen – installierte Version') : (ar ? 'تم التحديث' : 'Update installiert')}</div><h3>${ar ? 'الجديد بالنسخة ' : 'Neu in Version '}${esc(cur)}</h3></div></div>
       <div class="neulist">${eintr.map(n => `<div class="neuv"><div class="neuvh"><b>${esc(n.v)}</b><span class="small muted">${fmtDate(n.datum)}</span></div><ul>${(ar ? n.ar : n.de).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>`).join('')}</div>
       <div class="acts"><span class="sp"></span><button class="btn pri" data-neu="ok">${ar ? 'تمام' : 'Alles klar'}</button></div></div>`;
     document.body.appendChild(bg);
+    // Einrichtungs-Assistent so lange ausblenden – er erscheint wieder, sobald dieses Fenster zu ist (einrichtung.js pruefen)
+    const asst = document.getElementById('ohSetup'); if (asst && asst.style.display !== 'none') { asst.style.display = 'none'; document.body.classList.remove('ohsetup-an'); }
     bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-neu]')) bg.remove(); });
   }
   window.ohNeuFenster = neuFenster;
+  /* ---------- Allererster Start: zuerst die Sprache wählen (vor „Neu in dieser Version“, auch vor der Aktivierung) ---------- */
+  function sprachFenster() {
+    if (typeof closeModal === 'function') closeModal();
+    const bg = document.createElement('div'); bg.className = 'modal-bg no-i18n'; bg.id = 'modal';
+    bg.innerHTML = `<div class="modal neuwin no-i18n" style="width:min(460px,94vw);text-align:center"><h3>Willkommen · أهلاً وسهلاً</h3>
+      <p>Bitte wähle die Sprache der Bedienung.<br>اختار لغة البرنامج.</p>
+      <div style="display:flex;gap:12px;justify-content:center;margin:16px 0"><button class="btn pri" data-sprache="de">Deutsch</button><button class="btn pri" data-sprache="ar">العربية</button></div>
+      <p class="small muted">Briefe, Vorlagen und Berichte bleiben immer Deutsch (DIN 5008). · الرسائل والقوالب والتقارير بتضل دايماً بالألماني.</p></div>`;
+    document.body.appendChild(bg);
+    bg.addEventListener('click', e => { const b = e.target.closest('[data-sprache]'); if (!b) return;
+      try { localStorage.setItem('oh-lang-gewaehlt', '1'); } catch (e2) {}
+      bg.querySelectorAll('button').forEach(x => { x.disabled = true; });
+      // immer neu laden: Oberfläche, Hinweise und Systemprüfung starten dann in der gewählten Sprache
+      if (window.ohSetLang) window.ohSetLang(b.dataset.sprache); else location.reload(); });
+  }
   async function neuPruefen() {
     let ver = NEU[0].v;
     try { if (window.officeHome && window.officeHome.version) ver = (await window.officeHome.version()) || ver; } catch (e) {}
-    let seen = null; try { seen = localStorage.getItem('oh-neu-gesehen'); } catch (e) {}
+    let seen = null, lang = null, gewaehlt = null;
+    try { seen = localStorage.getItem('oh-neu-gesehen'); lang = localStorage.getItem('oh-lang'); gewaehlt = localStorage.getItem('oh-lang-gewaehlt'); } catch (e) {}
+    // Neue Installation (noch nie eine Version gesehen, keine Sprache gespeichert) → erst Sprache, dann neu laden
+    if (!seen && !lang && !gewaehlt) return sprachFenster();
     if (seen === ver) return;
+    const erst = !seen;
     try { localStorage.setItem('oh-neu-gesehen', ver); } catch (e) {}
     if (!NEU.some(n => n.v === ver) && !(seen && NEU.some(n => vcmp(n.v, seen) > 0))) return;
     melden({ typ: 'neu', key: 'neu:' + (seen || ''), title: 'Neu in Version ' + ver, lines: (NEU.find(n => n.v === ver) || NEU[0]).de.slice(0, 3) });
-    setTimeout(() => neuFenster(seen, false), 900);
+    setTimeout(() => neuFenster(seen, false, erst), 900);
   }
 
   /* ---------- Quellen ---------- */

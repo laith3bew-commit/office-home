@@ -202,7 +202,10 @@
   const feld = (id, l, v, typ, ph) => `<div class="fld"><label>${l}</label><input id="${id}" type="${typ || 'text'}" value="${esc(v || '')}" placeholder="${esc(ph || '')}" autocomplete="off"></div>`;
 
   async function zeichne() {
-    if (!el) return; const su = setup(), s = su.schritt || 'sprache';
+    if (!el) return; const su = setup();
+    // Sprache wurde schon beim allerersten Start gewählt → Assistent beginnt bei „Willkommen“ (über „Zurück“ bleibt die Sprachwahl erreichbar)
+    if (!su.schritt) { let g = null; try { g = localStorage.getItem('oh-lang-gewaehlt'); } catch (e) {} if (g) { su.schritt = 'willkommen'; save(); } }
+    const s = su.schritt || 'sprache';
     let html = '';
     if (s === 'sprache') html = rahmen(`<h2>Willkommen · أهلاً وسهلاً</h2><p>Bitte wähle die Sprache der Bedienung.<br>اختار لغة البرنامج.</p>
       <div class="ohswahl">${knopf('lang:de', 'Deutsch', 'big')}${knopf('lang:ar', 'العربية', 'big')}</div>
@@ -349,8 +352,10 @@
       save(); return zeichne();
     }
     if (a.startsWith('gdir:')) { if (ACT.memPickDir) await ACT.memPickDir({ id: a.slice(5) }); return zeichne(); }
-    if (a === 'gemini' || a === 'google') { verstecken(false); location.hash = '#/settings?tab=google'; return; }
-    if (a === 'mkonto') { verstecken(false); location.hash = '#/mail'; return; }
+    if (a === 'gemini' || a === 'google' || a === 'mkonto') {
+      // merken, was vorher verbunden war – sobald die neue Verbindung steht, geht es von selbst hierher zurück (rueckPruefen)
+      su.warte = { art: a, ziel: s, stand: await verbStand() }; save();
+      verstecken(false); location.hash = a === 'mkonto' ? '#/mail' : '#/settings?tab=google'; return; }
     if (a === 'mholen') { merkeFelder(); const z = su.mailZeitraum || 'monat'; const st = el.querySelector('#suMailStatus');
       if (z === 'keine') { su.mailErgebnis = T('Keine alten E-Mails geholt – neue kommen ab jetzt stündlich.', 'ما جبت إيميلات قديمة – الجداد بيوصلو كل ساعة من هلأ.'); su.mailIds = []; save(); return zeichne(); }
       if (st) st.textContent = T('E-Mails werden geholt … das kann bei vielen E-Mails einige Minuten dauern.', 'عم جيب الإيميلات … إذا كتار ممكن ياخد كم دقيقة.');
@@ -383,8 +388,34 @@
     pill.innerHTML = `${icon('einstellungen')}${pause ? T('Einrichtung fortsetzen', 'كمّل الإعداد') : T('Zurück zur Einrichtung', 'رجوع للإعداد')}`;
     pill.style.display = '';
   }
+  // Stand der Verbindungen: Gemini-Schlüssel, Google verbunden, Anzahl E-Mail-Konten
+  async function verbStand() {
+    const st = { k: false, g: false, m: 0 };
+    try { if (OH.kiStatus) st.k = !!((await OH.kiStatus()) || {}).hasKey; } catch (e) {}
+    try { if (OH.gStatus) st.g = !!((await OH.gStatus()) || {}).connected; } catch (e) {}
+    try { if (OH.mailKonten) st.m = ((await OH.mailKonten()) || []).length; } catch (e) {}
+    return st;
+  }
+  // Aus dem Assistenten zum Verbinden gegangen? Sobald die Verbindung neu steht → zurück an dieselbe Stelle
+  let rueckLaeuft = false;
+  async function rueckPruefen() {
+    const su = window.OH_READY && offen() && setup();
+    if (!su || !su.warte || rueckLaeuft || (el && el.style.display !== 'none')) return;
+    rueckLaeuft = true;
+    try {
+      const w = su.warte, n = await verbStand(), a = w.stand || {};
+      const neu = w.art === 'gemini' ? (n.k && !a.k) : w.art === 'google' ? (n.g && !a.g) : (n.m > (a.m || 0));
+      if (neu && setup().warte) {
+        su.schritt = w.ziel || su.schritt; delete su.warte; save();
+        if (typeof toast === 'function') toast(T('Verbunden – weiter mit der Einrichtung', 'انربط – منكمّل الإعداد'));
+        setTimeout(zeigen, 1200);   // kurz Zeit lassen, damit die Erfolgsmeldung zu sehen ist
+      }
+    } finally { rueckLaeuft = false; }
+  }
+  setInterval(rueckPruefen, 2000);
   function zeigen() {
     if (!offen()) return;
+    { const su = setup(); if (su.warte) { delete su.warte; save(); } }
     if (!el) { el = document.createElement('div'); el.id = 'ohSetup'; el.className = 'ohsetup no-i18n'; document.body.appendChild(el);
       el.addEventListener('click', e => { const b = e.target.closest('[data-su]'); if (b && !b.disabled) aktion(b.dataset.su); }); }
     el.style.display = ''; document.body.classList.add('ohsetup-an'); if (pill) pill.style.display = 'none';
@@ -394,7 +425,8 @@
   function pruefen() {
     if (!window.OH_READY) return;
     const elAn = el && el.style.display !== 'none', pillAn = pill && pill.style.display !== 'none';
-    if (offen()) { if (!elAn && !pillAn) { if (pill) pill.style.display = ''; else zeigen(); } }
+    // nicht über ein offenes Fenster (Sprachwahl, „Neu in dieser Version“) legen – erst, wenn es geschlossen ist
+    if (offen()) { if (!elAn && !pillAn) { if (pill) pill.style.display = ''; else if (!document.getElementById('modal')) zeigen(); } }
     else { if (elAn) { el.style.display = 'none'; document.body.classList.remove('ohsetup-an'); } if (pillAn) pill.style.display = 'none'; }
   }
   (function warte() { if (!window.OH_READY) return setTimeout(warte, 300); pruefen(); setInterval(pruefen, 1500); })();
