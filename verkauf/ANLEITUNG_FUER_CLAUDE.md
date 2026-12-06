@@ -74,6 +74,7 @@ Im Live-Modus öffnet sich beim ersten Mal ein Assistent. Begleite den Nutzer hi
 | Willkommen | Kurze Erklärung | „Erst die Demo ansehen“ öffnet den **Demo-Modus** mit Beispieldaten. Der Knopf **„Live“** oben führt zurück zur Einrichtung. |
 | Deine Daten | Name, Anschrift, Telefon, E-Mail des Nutzers | Erscheinen als Absender in Briefen. |
 | Name & Farben | Eigener Programmname und **vier Lieblingsfarben**: fertige Farbwelt anklicken, Farbe auswählen oder Farbcode eintippen (z. B. `#1B2A44`) | Die Reihenfolge ist egal. Das Programm nimmt die dunkelste Farbe für Seitenleiste und Schrift und die hellste für den Hintergrund und passt sie für gute Lesbarkeit an. Die Änderung ist sofort zu sehen. Briefe bleiben auf weißem Papier. **Nur Name und Farben** sind änderbar, sonst nichts. |
+| Für wen? | **Nur für mich**, **Für mich und andere** oder **Nur für andere** | „Nur für mich“: Es entsteht nur das eigene Profil „Ich“ (gekoppelt mit „Deine Daten“), weiter mit Ordner. Briefe für „Ich“ gehen im eigenen Namen, ohne Vollmacht. Später: Personen → „Mich selbst hinzufügen“. |
 | Personen | Für wen erledigt er Papierkram? (Vater, Mutter, Ehefrau, Schwester …, auch mehrfach) | Jede Person bekommt einen eigenen Bereich und eine eigene Farbe. |
 | Je Person | Name, Geburtsdatum, Anschrift. Dazu der **Ordner auf dem Computer**. | Entweder „Vorhandenen Ordner wählen“, wenn die Unterlagen schon in einem Ordner liegen, oder „Neuen Ordner anlegen“. Der neue Ordner liegt unter `Dokumente\Home Office\<Person>`. |
 | Unterlagen übernehmen | Dateien im Ordner ansehen und auswählen | Nichts wird verschoben oder gelöscht. Neue Dokumente legt das Programm als Kopie in `<Ordner>\Home Office\` ab. |
@@ -162,6 +163,7 @@ Unterstützt werden Postfächer mit **IMAP/SMTP und App-Passwort**. Microsoft Ou
    - **Überspringen:** Die Mail bleibt im Posteingang und wird nicht bearbeitet.
    - Tastatur: → = Hinzufügen, ← = Überspringen.
 5. Danach prüft die Sekretärin **jede Stunde** das Postfach und fragt bei neuen Mails nach.
+6. **Gesendete Mails:** Home Office legt eine Kopie in den Ordner „Gesendet“ des Postfachs. Gibt es mehrere (z. B. „Sent“ vom Anbieter und „Gesendete Elemente“ von Outlook), nimmt es den mit den meisten Mails. Unter **E-Mail → Konten → Bearbeiten → „Ordner für gesendete E-Mails“** lässt sich der Ordner fest wählen. Nach dem Senden steht im Hinweis, wohin die Kopie ging.
 
 ---
 

@@ -38,6 +38,8 @@ contextBridge.exposeInMainWorld('officeHome', {
   mailKontoLoeschen: (id) => ipcRenderer.invoke('oh:mailKontoLoeschen', id),
   mailAbrufen: (id, opts) => ipcRenderer.invoke('oh:mailAbrufen', id, opts),
   mailSenden: (id, m) => ipcRenderer.invoke('oh:mailSenden', id, m),
+  mailOrdner: id => ipcRenderer.invoke('oh:mailOrdner', id),
+  mailSentSetzen: (id, pfad) => ipcRenderer.invoke('oh:mailSentSetzen', id, pfad),
   mailGesendet: (id, n) => ipcRenderer.invoke('oh:mailGesendet', id, n),
   mailEinzeln: (id, uid, ordner) => ipcRenderer.invoke('oh:mailEinzeln', id, uid, ordner),
   memNote: (root, ws, note) => ipcRenderer.invoke('oh:memNote', root, ws, note),

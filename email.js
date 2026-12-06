@@ -130,6 +130,14 @@
     if (MU.text[m.id] == null) { const f = m.textFileId && await fileGet(m.textFileId); MU.text[m.id] = f && f.blob ? await f.blob.text() : ''; if (parseHash().route === 'mail') { const b = document.querySelector('.mbody'); if (b) b.textContent = MU.text[m.id] || '(kein Text)'; } }
   };
 
+  // Ordnerliste des Postfachs in die Auswahl „Ordner für gesendete E-Mails“ laden
+  async function sentLaden(id) {
+    const r = await window.officeHome.mailOrdner(id), sel = document.getElementById('mkSent'); if (!sel) return;
+    if (!r || !r.ok) { sel.innerHTML = `<option value="">Automatisch (Ordner konnten nicht geladen werden)</option>`; return; }
+    const name = o => o.path + (o.anzahl != null ? ' (' + o.anzahl + ')' : '');
+    sel.innerHTML = `<option value="">Automatisch – zurzeit: ${esc(r.auto || '—')}</option>` + r.ordner.filter(o => o.path !== 'INBOX').map(o => `<option value="${esc(o.path)}" ${r.gewaehlt === o.path ? 'selected' : ''}>${esc(name(o))}</option>`).join('');
+    sel.dataset.alt = r.gewaehlt || '';
+  }
   function kontoForm(k) {
     k = k || {};
     return `<div class="card" style="max-width:720px"><h3>${icon('mail')}${k.id ? 'Konto bearbeiten' : 'Postfach verbinden'}</h3>
@@ -138,8 +146,10 @@
         <div class="fld"><label>E-Mail-Adresse</label><input id="mkUser" value="${esc(k.user || '')}" placeholder="name@mail.de" autocomplete="off"></div>
         <div class="fld"><label>Passwort / App-Passwort</label><input id="mkPass" type="password" placeholder="${k.hatPasswort ? '•••••••• (neu eingeben zum Ändern)' : ''}" autocomplete="new-password"></div>
         <div class="fld"><label>Absendername</label><input id="mkName" value="${esc(k.name || S.settings.me.name || '')}"></div>
-        <div class="fld"><label>Gehört zu</label><select id="mkPerson"><option value="">Mir${S.settings.me && S.settings.me.name ? ' (' + esc(S.settings.me.name) + ')' : ''}</option>${S.persons.map(p => `<option value="${p.id}" ${k.personId === p.id ? 'selected' : ''}>${esc(p.role)}</option>`).join('')}</select></div>
+        <div class="fld"><label>Gehört zu</label><select id="mkPerson"><option value="${esc((S.persons.find(p => p.self) || {}).id || '')}">Mir${S.settings.me && S.settings.me.name ? ' (' + esc(S.settings.me.name) + ')' : ''}</option>${S.persons.filter(p => !p.self).map(p => `<option value="${p.id}" ${k.personId === p.id ? 'selected' : ''}>${esc(p.role)}</option>`).join('')}</select></div>
         <div class="fld"><label>IMAP-Server</label><input id="mkHost" value="${esc(k.host || 'imap.mail.de')}"></div><div class="fld"><label>SMTP-Server</label><input id="mkSmtp" value="${esc(k.smtpHost || 'smtp.mail.de')}"></div>
+        ${k.id && window.officeHome.mailOrdner ? (setTimeout(() => sentLaden(k.id), 0), `<div class="fld" style="grid-column:1/-1"><label>Ordner für gesendete E-Mails</label><select id="mkSent"><option value="">Wird geladen …</option></select>
+          <div class="small muted" style="margin-top:4px">Hier legt Home Office eine Kopie jeder gesendeten E-Mail ab. Nimm den Ordner, den dein E-Mail-Programm (z. B. Outlook) als „Gesendet“ zeigt.</div></div>`) : ''}
       </form></div>
       <div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" data-act="mKontoOk" data-id="${esc(k.id || '')}">${icon('speichern')}Verbinden und testen</button>${k.id ? `<button class="btn dan" data-act="mKontoWeg" data-id="${esc(k.id)}">${icon('loeschen')}Entfernen</button>` : ''}</div>
       <div class="small muted" id="mkMsg" style="margin-top:8px"></div></div>`;
@@ -180,7 +190,10 @@
       for (const f of extra) atts.push({ name: f.name, type: f.type, data: new Uint8Array(await f.arrayBuffer()) });
       const r = await window.officeHome.mailSenden(bg.querySelector('#mfAcc').value, { to: bg.querySelector('#mfTo').value, subject: bg.querySelector('#mfSub').value, text: bg.querySelector('#mfText').value, atts, inReplyTo: vor.inReplyTo || '' });
       if (!r || !r.ok) { b.disabled = false; b.textContent = 'Senden'; return alert('Nicht gesendet: ' + ((r && r.message) || 'Fehler')); }
-      bg.remove(); toast('E-Mail gesendet'); MU.gesendet = null; if (parseHash().route === 'mail' && MU.ordner === 'gesendet') render();
+      bg.remove();
+      // Wohin ging die Kopie? Bei Fehler deutlich sagen statt still zu schlucken
+      if (r.kopie && r.kopie.fehler) alert('E-Mail gesendet – aber die Kopie konnte nicht im Ordner „Gesendet“ abgelegt werden: ' + r.kopie.fehler + '\n\nDen Ordner wählst du unter E-Mail → Konten → Bearbeiten.');
+      else toast(r.kopie && r.kopie.ordner ? 'E-Mail gesendet – Kopie in „' + r.kopie.ordner + '“' : 'E-Mail gesendet'); MU.gesendet = null; if (parseHash().route === 'mail' && MU.ordner === 'gesendet') render();
       if (typeof ohMelden === 'function') ohMelden({ typ: 'system', title: 'E-Mail gesendet: ' + kurz(bg.querySelector('#mfSub').value, 60), lines: ['An ' + bg.querySelector('#mfTo').value] });
     });
   }
@@ -217,7 +230,8 @@
       const v = id => (document.getElementById(id) || {}).value || '', msg = document.getElementById('mkMsg'); if (msg) msg.textContent = 'Verbinde …';
       const r = await window.officeHome.mailKontoSpeichern({ id: d.id || undefined, user: v('mkUser'), name: v('mkName'), personId: v('mkPerson'), host: v('mkHost'), smtpHost: v('mkSmtp') }, v('mkPass'));
       if (!r.ok) { if (msg) { msg.textContent = r.message; msg.style.color = 'var(--danger)'; } return; }
-      toast('Postfach verbunden'); MU.konten = null; await konten(); if (typeof closeModal === 'function') closeModal(); render();
+      const ss = document.getElementById('mkSent'); if (ss && window.officeHome.mailSentSetzen && ss.value !== (ss.dataset.alt || '')) await window.officeHome.mailSentSetzen(r.id, ss.value);
+      MU.gesendet = null; toast('Postfach verbunden'); MU.konten = null; await konten(); if (typeof closeModal === 'function') closeModal(); render();
       if (window.EG) window.EG.mailsAbrufen(false).then(() => render());
     },
     mKontoWeg: async d => { if (!confirm('Konto entfernen? Die bereits abgerufenen E-Mails bleiben im Programm.')) return; await window.officeHome.mailKontoLoeschen(d.id); MU.konten = null; await konten(); if (typeof closeModal === 'function') closeModal(); render(); }

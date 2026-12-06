@@ -17,7 +17,7 @@ module.exports = function setupMail({ app, ipcMain, safeStorage }) {
   const VORGABE = { host: 'imap.mail.de', port: 993, smtpHost: 'smtp.mail.de', smtpPort: 465 };
   const sauber = a => ({ id: String(a.id), user: String(a.user || '').trim(), name: String(a.name || '').trim(), personId: String(a.personId || ''),
     host: String(a.host || VORGABE.host).trim(), port: Number(a.port) || VORGABE.port, smtpHost: String(a.smtpHost || VORGABE.smtpHost).trim(), smtpPort: Number(a.smtpPort) || VORGABE.smtpPort,
-    lastUid: Number(a.lastUid) || 0, uidValidity: String(a.uidValidity || ''), lastCheck: a.lastCheck || '' });
+    lastUid: Number(a.lastUid) || 0, uidValidity: String(a.uidValidity || ''), lastCheck: a.lastCheck || '', sentOrdner: String(a.sentOrdner || '') });
 
   let ImapFlow, simpleParser, nodemailer;
   const libs = () => { if (!ImapFlow) { ImapFlow = require('imapflow').ImapFlow; simpleParser = require('mailparser').simpleParser; nodemailer = require('nodemailer'); } };
@@ -30,7 +30,7 @@ module.exports = function setupMail({ app, ipcMain, safeStorage }) {
       a = sauber(Object.assign({ id: 'k' + Date.now().toString(36) }, a));
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.user)) throw new Error('Bitte eine gültige E-Mail-Adresse eingeben.');
       const list = konten(), i = list.findIndex(x => x.id === a.id);
-      if (i >= 0) a = Object.assign({}, list[i], a, { lastUid: list[i].lastUid, uidValidity: list[i].uidValidity }); else list.push(a);
+      if (i >= 0) a = Object.assign({}, list[i], a, { lastUid: list[i].lastUid, uidValidity: list[i].uidValidity, sentOrdner: list[i].sentOrdner || '' }); else list.push(a);
       if (i >= 0) list[i] = a;
       if (pass) setSecret('mail:' + a.id, String(pass));
       if (!secret('mail:' + a.id)) throw new Error('Bitte das Passwort (App-Passwort) eingeben.');
@@ -39,6 +39,18 @@ module.exports = function setupMail({ app, ipcMain, safeStorage }) {
       return { ok: true, id: a.id };
     } catch (err) { return { ok: false, message: /auth|login|credentials|AUTHENTICATIONFAILED/i.test(errText(err)) ? 'Anmeldung abgelehnt – E-Mail oder Passwort falsch (bei Zwei-Faktor ein App-Passwort verwenden, IMAP in mail.de einschalten).' : errText(err) }; }
   });
+  // Ordner eines Postfachs (für die Wahl des Gesendet-Ordners): Pfad, Name, Anzahl Mails und der automatisch gewählte
+  ipcMain.handle('oh:mailOrdner', async (e, id) => {
+    const a = konten().find(x => x.id === id); if (!a) return { ok: false, message: 'Konto nicht gefunden.' };
+    const c = imap(a);
+    try {
+      await c.connect(); const out = [];
+      for (const b of await c.list()) { if (!waehlbar(b)) continue; let n = null; try { n = (await c.status(b.path, { messages: true })).messages; } catch (err) {} out.push({ path: b.path, name: b.name, special: b.specialUse || '', anzahl: n }); }
+      const auto = await sentPfad(c, Object.assign({}, a, { sentOrdner: '' }));
+      await c.logout(); return { ok: true, ordner: out, auto, gewaehlt: a.sentOrdner || '' };
+    } catch (err) { try { await c.logout(); } catch (e2) {} return { ok: false, message: errText(err) }; }
+  });
+  ipcMain.handle('oh:mailSentSetzen', (e, id, pfad) => { const list = konten(), a = list.find(x => x.id === id); if (!a) return { ok: false }; a.sentOrdner = String(pfad || ''); speichereKonten(list); return { ok: true }; });
   ipcMain.handle('oh:mailKontoLoeschen', (e, id) => { speichereKonten(konten().filter(x => x.id !== id)); try { setSecret('mail:' + id, ''); } catch (err) {} return { ok: true }; });
 
   // E-Mail zerlegen: Text, HTML (für die Ansicht mit Bildern), alle Anhänge bis 25 MB (höchstens 25), Bilder im Text mit cid.
@@ -53,14 +65,26 @@ module.exports = function setupMail({ app, ipcMain, safeStorage }) {
       date: (m.date || internalDate || new Date()).toISOString(), html, voll: true,
       text: String(m.text || (html ? html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ') : '')).replace(/\n{3,}/g, '\n\n').slice(0, 60000), atts };
   }
-  const sentPfad = async c => { const boxes = await c.list(); return (boxes.find(b => b.specialUse === '\\Sent') || boxes.find(b => /^(sent|gesendet)/i.test(b.name)) || {}).path; };
+  // Ordner für gesendete Mails: vom Nutzer gewählt (a.sentOrdner) – sonst unter allen Kandidaten (\Sent, „Sent“, „Gesendet“, „Gesendete Elemente“, „Sent Items“ …)
+  // der mit den meisten Mails. Hintergrund: Outlook legt eigene Ordner an („Gesendete Elemente“), der Anbieter hat zusätzlich „Sent“.
+  const SENT_RX = /^(sent|gesendet)|gesendete|sent items|sent messages/i;
+  const waehlbar = b => !(b.flags && b.flags.has && b.flags.has('\\Noselect'));
+  const sentPfad = async (c, a) => {
+    const boxes = await c.list();
+    if (a && a.sentOrdner && boxes.some(b => b.path === a.sentOrdner)) return a.sentOrdner;
+    const kand = boxes.filter(b => waehlbar(b) && (b.specialUse === '\\Sent' || SENT_RX.test(b.name)));
+    if (kand.length < 2) return (kand[0] || {}).path;
+    let best = kand[0].path, max = -1;
+    for (const b of kand) { try { const st = await c.status(b.path, { messages: true }); if ((st.messages || 0) > max) { max = st.messages || 0; best = b.path; } } catch (err) {} }
+    return best;
+  };
   // Eine einzelne Mail vollständig laden (Posteingang: ältere ohne Bilder/Anhänge; ordner 'gesendet': Mail aus „Gesendet“ öffnen)
   ipcMain.handle('oh:mailEinzeln', async (e, id, uid, ordner) => {
     const a = konten().find(x => x.id === id); if (!a) return { ok: false, message: 'Konto nicht gefunden.' };
     const c = imap(a);
     try {
       await c.connect();
-      const box = ordner === 'gesendet' ? await sentPfad(c) : 'INBOX';
+      const box = ordner === 'gesendet' ? await sentPfad(c, a) : 'INBOX';
       if (!box) { await c.logout(); return { ok: false, message: 'Im Postfach wurde kein Ordner „Gesendet“ gefunden.' }; }
       const lock = await c.getMailboxLock(box); let r = null;
       try { const msg = await c.fetchOne(String(uid), { source: true, internalDate: true }, { uid: true }); if (msg && msg.source && msg.source.length <= 40 * 1024 * 1024) r = await zerlege(msg.source, msg.internalDate); }
@@ -124,8 +148,7 @@ module.exports = function setupMail({ app, ipcMain, safeStorage }) {
     const c = imap(a), out = [];
     try {
       await c.connect();
-      const boxes = await c.list();
-      const sent = (boxes.find(b => b.specialUse === '\\Sent') || boxes.find(b => /^(sent|gesendet)/i.test(b.name)) || {}).path;
+      const sent = await sentPfad(c, a);
       if (!sent) { await c.logout(); return { ok: false, message: 'Im Postfach wurde kein Ordner „Gesendet“ gefunden.' }; }
       const lock = await c.getMailboxLock(sent);
       try {
@@ -154,16 +177,17 @@ module.exports = function setupMail({ app, ipcMain, safeStorage }) {
         attachments: (m.atts || []).slice(0, 10).map(x => ({ filename: String(x.name || 'anhang'), contentType: x.type || undefined, content: Buffer.from(x.data) })) };
       const tr = nodemailer.createTransport({ host: a.smtpHost, port: a.smtpPort, secure: a.smtpPort === 465, auth: { user: a.user, pass: secret('mail:' + a.id) } });
       const info = await tr.sendMail(mail);
-      // Kopie in „Gesendet“
+      // Kopie in „Gesendet“ (Ergebnis geht an die Oberfläche: Ordnername oder Fehler)
+      let kopie = null;
       try {
         const MailComposer = require('nodemailer/lib/mail-composer');
         const raw = await new Promise((res, rej) => new MailComposer(Object.assign({}, mail, { messageId: info.messageId })).compile().build((err, b) => err ? rej(err) : res(b)));
         const c = imap(a); await c.connect();
-        const boxes = await c.list(); const sent = (boxes.find(b => b.specialUse === '\\Sent') || boxes.find(b => /^(sent|gesendet)/i.test(b.name)) || {}).path;
-        if (sent) await c.append(sent, raw, ['\\Seen']);
+        const sent = await sentPfad(c, a);
+        if (sent) { await c.append(sent, raw, ['\\Seen']); kopie = { ordner: sent }; } else kopie = { fehler: 'Kein Ordner „Gesendet“ im Postfach gefunden.' };
         await c.logout();
-      } catch (err) {}
-      return { ok: true, messageId: info.messageId };
+      } catch (err) { kopie = { fehler: errText(err) }; }
+      return { ok: true, messageId: info.messageId, kopie };
     } catch (err) { return { ok: false, message: errText(err) }; }
   });
 };

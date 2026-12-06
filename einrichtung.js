@@ -16,7 +16,7 @@
   const FARBEN = ['#4F6785', '#A9B8CA', '#7C8FA6', '#5E7A6A', '#9A7B5B', '#7A6A92', '#B07A7A', '#6C8CA0', '#8A9A5B', '#A08870'];
   const ROLLEN = [['Vater', 'الأب', 'Herr'], ['Mutter', 'الأم', 'Frau'], ['Ehefrau', 'الزوجة', 'Frau'], ['Ehemann', 'الزوج', 'Herr'], ['Schwester', 'الأخت', 'Frau'], ['Bruder', 'الأخ', 'Herr'],
     ['Tochter', 'البنت', 'Frau'], ['Sohn', 'الابن', 'Herr'], ['Oma', 'الجدة', 'Frau'], ['Opa', 'الجد', 'Herr'], ['Tante', 'العمة / الخالة', 'Frau'], ['Onkel', 'العم / الخال', 'Herr']];
-  const rolleAr = r => (ROLLEN.find(x => x[0] === r) || [])[1] || r;
+  const rolleAr = r => r === 'Ich' ? 'أنا' : ((ROLLEN.find(x => x[0] === r) || [])[1] || r);
 
   /* =====================================================================================
      Teil 1: Personen-Ordner (ohne Gedächtnis-Engine): wählen/anlegen, Dateien übernehmen, Kopien ablegen, suchen
@@ -96,7 +96,28 @@
     kopieLaeuft = false; origSave();
   }
   const origSave = window.save;
-  window.save = function () { const r = origSave.apply(this, arguments); clearTimeout(kopieTimer); kopieTimer = setTimeout(ordnerKopien, 4000); return r; };
+  // Eigenes Profil („Ich“, p.self) und eigene Daten (Einstellungen → Meine Daten) bleiben gleich:
+  // was sich zuletzt geändert hat, wird auf die andere Seite übertragen.
+  const ME_FELDER = ['street', 'zip', 'city', 'phone', 'email'];
+  const meHash = () => { const me = (S.settings && S.settings.me) || {}; return JSON.stringify([me.name || '', ...ME_FELDER.map(k => me[k] || '')]); };
+  function selbstSync() {
+    if (typeof S === 'undefined' || !S.persons || !S.settings) return;
+    const p = S.persons.find(x => x.self), me = S.settings.me; if (!p || !me) return;
+    const meH = meHash();
+    const pName = ((p.firstName || '') + ' ' + (p.lastName || '')).trim();
+    const pH = JSON.stringify([pName, ...ME_FELDER.map(k => p[k] || '')]);
+    if (meH === pH) { p._sync = meH; return; }
+    if (p._sync !== meH) {   // Meine Daten wurden geändert → ins Profil
+      const t = String(me.name || '').trim().split(/\s+/);
+      p.firstName = t.length > 1 ? t.slice(0, -1).join(' ') : (t[0] || ''); p.lastName = t.length > 1 ? t[t.length - 1] : '';
+      ME_FELDER.forEach(k => { p[k] = me[k] || ''; });
+    } else {                 // Profil wurde geändert → in Meine Daten
+      me.name = pName; ME_FELDER.forEach(k => { me[k] = p[k] || ''; });
+    }
+    p._sync = meHash();
+  }
+  window.ohSelbstSync = selbstSync;
+  window.save = function () { try { selbstSync(); } catch (e) {} const r = origSave.apply(this, arguments); clearTimeout(kopieTimer); kopieTimer = setTimeout(ordnerKopien, 4000); return r; };
 
   // Zeile auf der Personen-Seite
   window.ordnerZeile = p => !DESKTOP || !OH.ordnerWaehlen ? '' : `<div class="pordner"><span class="small muted">${icon('dokumente')}${T('Ordner auf dem Computer', 'المجلد على الكمبيوتر')}</span>
@@ -190,7 +211,7 @@
      Teil 3: Assistent (Ersteinrichtung)
      ===================================================================================== */
   let el = null, pill = null;
-  const SCHRITTE = ['sprache', 'willkommen', 'ich', 'marke', 'personen', 'person', 'ordner', 'gedaechtnis', 'verbindungen', 'email', 'fertig'];
+  const SCHRITTE = ['sprache', 'willkommen', 'ich', 'marke', 'nutzung', 'personen', 'person', 'ordner', 'gedaechtnis', 'verbindungen', 'email', 'fertig'];
   function rahmen(inhalt, fuss, nr) {
     const i = SCHRITTE.indexOf(setup().schritt || 'sprache');
     return `<div class="ohsbox"><div class="ohskopf"><span class="ohslogo">L</span><b>${esc(window.ohFarben ? window.ohFarben.name() : 'Home Office')}</b><span class="grow"></span>
@@ -227,11 +248,18 @@
         ${window.ohFarben ? window.ohFarben.auswahlHTML() : ''}`,
         knopf('zurueck', T('Zurück', 'رجوع')) + '<span class="grow"></span>' + knopf('weiter', T('Weiter', 'التالي'), 'pri'));
       setTimeout(() => { const b = el && el.querySelector('[data-ohf]'); if (b && window.ohFarben) window.ohFarben.binden(b, true); }, 0); }
+    else if (s === 'nutzung') { const n = su.nutzung || '';
+      const wahl = (v, ic, de, ar, tde, tar) => `<button class="ohsnutz ${n === v ? 'an' : ''}" data-su="nutz:${v}">${icon(ic)}<b>${T(de, ar)}</b><span class="small">${T(tde, tar)}</span></button>`;
+      html = rahmen(`<h2>${T('Für wen nutzt du Home Office?', 'لمين رح تستعمل Home Office؟')}</h2><p>${T('Du kannst das später jederzeit ändern – unter „Personen“ fügst du dich selbst oder andere hinzu.', 'فيك تغيّر هالشي بأي وقت بعدين – من «الأشخاص» بتضيف حالك أو غيرك.')}</p>
+        <div class="ohsnutzung">${wahl('ich', 'personen', 'Nur für mich', 'إلي أنا بس', 'Meine eigenen Unterlagen, Finanzen, E-Mails und Fristen.', 'أوراقي ومصاريفي وإيميلاتي ومواعيدي أنا.')}
+        ${wahl('beides', 'adressbuch', 'Für mich und andere', 'إلي ولغيري', 'Mein eigenes Profil plus Personen, denen ich helfe (z. B. Eltern).', 'بروفايلي أنا وكمان أشخاص بساعدهم (مثلاً الأهل).')}
+        ${wahl('andere', 'vorgaenge', 'Nur für andere', 'لغيري بس', 'Ich erledige den Papierkram für andere (z. B. mit Vollmacht).', 'بخلّص الأوراق لغيري (مثلاً بوكالة).')}</div>`,
+        knopf('zurueck', T('Zurück', 'رجوع')) + '<span class="grow"></span>' + knopf('weiter', T('Weiter', 'التالي'), 'pri')); }
     else if (s === 'personen') { su.liste = su.liste || [];
       html = rahmen(`<h2>${T('Für wen erledigst du Papierkram?', 'لمين بتخلّص الأوراق؟')}</h2><p>${T('Füge jede Person hinzu (auch mehrfach, z. B. zwei Töchter). Für jede bekommst du einen eigenen Bereich und einen Ordner.', 'ضيف كل شخص (حتى لو مكرر، مثلاً بنتين). كل واحد إلو قسم خاص ومجلد.')}</p>
         <div class="ohschips">${ROLLEN.map(r => `<button class="pill" data-su="add:${esc(r[0])}">+ ${esc(AR ? r[1] : r[0])}</button>`).join('')}<button class="pill" data-su="add:">+ ${T('Andere …', 'غير …')}</button></div>
-        <div class="ohspers">${su.liste.length ? su.liste.map((x, i) => `<div class="ohsprow"><span class="dot" style="background:${FARBEN[i % FARBEN.length]}"></span><input data-rolle="${i}" value="${esc(x.role)}" placeholder="${T('Bezeichnung, z. B. Schwester', 'التسمية، مثلاً أخت')}">
-          <select data-anrede="${i}">${['Herr', 'Frau', '—'].map(a => `<option ${x.salutation === a ? 'selected' : ''}>${a}</option>`).join('')}</select><button class="btn sm ghost" data-su="del:${i}" title="${T('Entfernen', 'إزالة')}">${icon('schliessen')}</button></div>`).join('')
+        <div class="ohspers">${su.liste.length ? su.liste.map((x, i) => `<div class="ohsprow"><span class="dot" style="background:${FARBEN[i % FARBEN.length]}"></span>${x.self ? `<b style="flex:1">${T('Ich (mein eigenes Profil)', 'أنا (بروفايلي)')}</b>` : `<input data-rolle="${i}" value="${esc(x.role)}" placeholder="${T('Bezeichnung, z. B. Schwester', 'التسمية، مثلاً أخت')}">
+          <select data-anrede="${i}">${['Herr', 'Frau', '—'].map(a => `<option ${x.salutation === a ? 'selected' : ''}>${a}</option>`).join('')}</select>`}${x.self ? '' : `<button class="btn sm ghost" data-su="del:${i}" title="${T('Entfernen', 'إزالة')}">${icon('schliessen')}</button>`}</div>`).join('')
           : `<div class="empty">${T('Noch niemand hinzugefügt.', 'لسا ما ضفت حدا.')}</div>`}</div>`,
         knopf('zurueck', T('Zurück', 'رجوع')) + '<span class="grow"></span>' + knopf('weiter', T('Weiter', 'التالي'), 'pri')); }
     else if (s === 'person') { const p = S.persons[su.pi || 0]; if (!p) { su.schritt = 'ordner'; return zeichne(); }
@@ -325,14 +353,17 @@
       const p = vorh || { id: (x.role === 'Vater' && !neu.some(n => n.id === 'p_vater')) ? 'p_vater' : (x.role === 'Mutter' && !neu.some(n => n.id === 'p_mutter')) ? 'p_mutter' : 'p_' + uid(),
         firstName: '', lastName: '', birth: '', street: '', zip: '', city: '', phone: '', email: '', taxId: '', pensionNo: '', healthInsurance: '', poaDate: '', poaScope: '', notes: '' };
       if (!vorh) { const a = alt.find(q => q.id === p.id); if (a) Object.assign(p, a); }
-      p.role = x.role; p.salutation = x.salutation || 'Herr'; p.color = p.color && vorh ? p.color : FARBEN[i % FARBEN.length]; x.id = p.id; neu.push(p);
+      if (x.self) { p.self = true; if (!vorh) { p.id = 'p_ich'; const me = S.settings.me || {}, teile = String(me.name || '').trim().split(/\s+/);
+          Object.assign(p, { firstName: teile.length > 1 ? teile.slice(0, -1).join(' ') : (teile[0] || ''), lastName: teile.length > 1 ? teile[teile.length - 1] : '', street: me.street || '', zip: me.zip || '', city: me.city || '', phone: me.phone || '', email: me.email || '' }); } }
+      p.role = x.role; p.salutation = x.salutation || (x.self ? '—' : 'Herr'); p.color = p.color && vorh ? p.color : FARBEN[i % FARBEN.length]; x.id = p.id; neu.push(p);
     });
-    S.persons = neu; save();
+    S.persons = neu; const ich = neu.find(x => x.self); if (ich && !ich._sync) ich._sync = meHash(); save();
   }
   async function aktion(a) {
     const su = setup(), s = su.schritt || 'sprache';
     if (a.startsWith('lang:')) { const l = a.slice(5); su.schritt = 'willkommen'; await sichern(); if ((window.OH_LANG || 'de') !== l && window.ohSetLang) return window.ohSetLang(l); return zeichne(); }
     if (a === 'pause') { merkeFelder(); verstecken(true); return; }
+    if (a.startsWith('nutz:')) { su.nutzung = a.slice(5); save(); return zeichne(); }
     if (a === 'demo') { merkeFelder(); await sichern(); if (typeof setMode === 'function') setMode('demo'); return; }
     if (a.startsWith('add:')) { merkeFelder(); const r = a.slice(4), d = ROLLEN.find(x => x[0] === r); su.liste = su.liste || []; su.liste.push({ role: r, salutation: d ? d[2] : '—' }); save(); zeichne();
       if (!r) setTimeout(() => { const i = el.querySelectorAll('[data-rolle]'); if (i.length) i[i.length - 1].focus(); }, 30); return; }
@@ -369,15 +400,22 @@
       merkeFelder();
       if (a === 'weiter') {
         if (s === 'ich' && !S.settings.me.name) { alert(T('Bitte deinen Namen eingeben.', 'اكتب اسمك لو سمحت.')); return; }
+        if (s === 'nutzung') {
+          if (!su.nutzung) { alert(T('Bitte wähle, für wen du Home Office nutzt.', 'اختار لمين رح تستعمل البرنامج.')); return; }
+          su.liste = (su.liste || []).filter(x => !x.self);
+          if (su.nutzung !== 'andere') su.liste.unshift({ role: 'Ich', self: true, salutation: '—', id: (S.persons.find(p => p.self) || {}).id });
+          if (su.nutzung === 'ich') { su.liste = su.liste.filter(x => x.self); personenAnlegen(); su.pi = 0; su.schritt = 'person'; save(); return zeichne(); }
+        }
         if (s === 'personen') { if (!(su.liste || []).some(x => x.role)) { alert(T('Bitte mindestens eine Person hinzufügen.', 'ضيف شخص واحد عالأقل.')); return; } personenAnlegen(); su.pi = 0; su.schritt = 'person'; save(); return zeichne(); }
         if (s === 'person' && (su.pi || 0) < S.persons.length - 1) { su.pi = (su.pi || 0) + 1; save(); return zeichne(); }
       } else {
         if (s === 'person' && (su.pi || 0) > 0) { su.pi--; save(); return zeichne(); }
+        if (s === 'person' && su.nutzung === 'ich') { su.schritt = 'nutzung'; save(); return zeichne(); }
         if (s === 'personen') { su.liste = su.liste || []; }
         if (s === 'ordner') { su.pi = Math.max(0, S.persons.length - 1); su.schritt = 'person'; save(); return zeichne(); }
       }
       const i = SCHRITTE.indexOf(s), n = SCHRITTE[Math.max(0, Math.min(SCHRITTE.length - 1, i + (a === 'weiter' ? 1 : -1)))];
-      if (n === 'personen' && !(su.liste && su.liste.length)) su.liste = S.persons.filter(p => p.firstName || p.lastName).map(p => ({ id: p.id, role: p.role, salutation: p.salutation }));
+      if (n === 'personen' && !(su.liste && su.liste.length)) su.liste = S.persons.filter(p => p.firstName || p.lastName || p.self).map(p => ({ id: p.id, role: p.role, salutation: p.salutation, self: !!p.self }));
       su.schritt = n; save(); zeichne();
     }
   }

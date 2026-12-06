@@ -511,6 +511,9 @@ body.ohsetup-an #cmdOrb{display:none}
 .ohsprow{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
 .ohsprow input{flex:1;min-width:0;padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);font:inherit}
 .ohsprow select{padding:6px 8px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);font:inherit}
+.ohsnutzung{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}@media(max-width:760px){.ohsnutzung{grid-template-columns:1fr}}
+.ohsnutz{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:16px;border:1.5px solid var(--line);border-radius:16px;background:var(--panel2);color:var(--ink);font:inherit;text-align:start;cursor:pointer}
+.ohsnutz:hover{border-color:var(--accent2)}.ohsnutz.an{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}.ohsnutz svg{width:26px;height:26px}.ohsnutz .small{color:var(--muted)}
 .ohsordner{margin-top:14px;padding:12px 14px;border:1px dashed var(--line);border-radius:14px}
 .ohsverb{padding:12px 14px;border:1px solid var(--line);border-radius:14px;margin-bottom:10px}
 .ohsgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0} @media (max-width:700px){.ohsgrid{grid-template-columns:1fr}}
@@ -1150,7 +1153,7 @@ function remove(listName, id){ S[listName] = S[listName].filter(x => x.id !== id
 function prefillPerson(){ return UI.person === 'all' ? '' : UI.person; }
 
 function editPerson(p){
-  openForm({title: p ? 'Person bearbeiten' : 'Person hinzufügen', fields:F.person, data: p || {salutation:'Herr', color:'#4F6785'},
+  openForm({title: p ? (p.self ? 'Mein Profil bearbeiten' : 'Person bearbeiten') : 'Person hinzufügen', fields: p && p.self ? F.person.filter(f => !/^poa/.test(f.k)) : F.person, data: p || {salutation:'Herr', color:'#4F6785'},
     onSave: v => { const o = Object.assign(p || {id:uid()}, v); upsert('persons', o); render();
       if (!p && memOn() && confirm(`Für ${o.role} jetzt den eigenen Ordner im Gedächtnis wählen? Home Office liest und schreibt für diese Person dann nur dort.`)) setTimeout(() => ACT.memPickDir({id:o.id}), 50); },
     onDelete: p && S.persons.length > 1 ? () => { remove('persons', p.id); if (UI.person === p.id) UI.person = 'all'; render(); } : null});
@@ -2007,14 +2010,14 @@ const POA_ACT = {
 };
 
 // Personen
-VIEWS.persons = () => `<div class="head"><div class="grow"><h1>Personen & Vollmachten</h1><p class="sub" style="margin:0">Die Daten werden automatisch in Briefe eingesetzt (Name, Geburtsdatum, Anschrift).</p></div><button class="btn pri" data-act="newPerson">${icon('plus')}Person hinzufügen</button></div>
+VIEWS.persons = () => `<div class="head"><div class="grow"><h1>Personen & Vollmachten</h1><p class="sub" style="margin:0">Die Daten werden automatisch in Briefe eingesetzt (Name, Geburtsdatum, Anschrift).</p></div>${MODE === 'live' && !S.persons.some(p => p.self) ? `<button class="btn" data-act="ichHinzu" title="Ein eigenes Profil für deine eigenen Unterlagen, Finanzen und E-Mails">${icon('personen')}Mich selbst hinzufügen</button>` : ''}<button class="btn pri" data-act="newPerson">${icon('plus')}Person hinzufügen</button></div>
   <div class="grid g2">${S.persons.map(p => { const poaDoc = poaDocOf(p);
     return `<div class="card pcard" style="border-top-color:${esc(p.color)}"><h3><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.role)}<button class="btn sm r" data-act="editPerson" data-id="${p.id}">${icon('bearbeiten')}Bearbeiten</button></h3>
     <div class="kv"><div>Name</div><div><b>${esc([p.salutation !== '—' ? p.salutation : '', personName(p)].join(' '))}</b></div><div>Geburtsdatum</div><div>${fmtDate(p.birth) || '—'}</div>
     <div>Anschrift</div><div>${esc(addrOneLine(p)) || '—'}</div><div>Telefon / E-Mail</div><div>${esc([p.phone, p.email].filter(Boolean).join(' · ')) || '—'}</div>
     <div>Steuer-ID</div><div>${esc(p.taxId) || '—'}</div><div>Rentenvers.-Nr.</div><div>${esc(p.pensionNo) || '—'}</div><div>Krankenkasse</div><div>${esc(p.healthInsurance) || '—'}</div>
     ${p.notes ? `<div>Notizen</div><div style="white-space:pre-wrap">${esc(p.notes)}</div>` : ''}</div>
-    ${typeof ordnerZeile === 'function' ? ordnerZeile(p) : ''}${poaBoxHTML(p, poaDoc)}</div>`; }).join('')}</div>
+    ${typeof ordnerZeile === 'function' ? ordnerZeile(p) : ''}${p.self ? '' : poaBoxHTML(p, poaDoc)}</div>`; }).join('')}</div>
   <div class="banner blue">${icon('info')}<div>Tipp: Die Daten von Vater und Mutter bleiben getrennt. Über die Auswahl oben („Alle / Vater / Mutter“) siehst du jeweils nur die Unterlagen einer Person.</div></div>`;
 
 // Kontakte
@@ -2060,6 +2063,7 @@ function newLetter(q){
   if (L.contactId) L.recipient = contactAddress(getContact(L.contactId));
   const tpl = q.get('tpl') && allTemplates().find(t => t.id === q.get('tpl'));
   if (tpl) { L.templateId = tpl.id; L.subject = tpl.subject; L.body = tpl.body; }
+  if (getPerson(L.personId)?.self) L.mode = 'me';   // Brief für das eigene Profil = für mich selbst
   return L;
 }
 function contactAddress(c){ if (!c) return ''; const nm = isPrivate(c) && c.salutation === 'Herr' ? 'Herrn ' + c.name : isPrivate(c) && c.salutation === 'Frau' ? 'Frau ' + c.name : c.name;
@@ -2082,7 +2086,7 @@ function senderOf(L){
   return Object.assign({}, S.settings.me);
 }
 function applyVars(text, L){
-  const p = getPerson(L.personId); const bev = L.mode === 'bev' && p;
+  const p = getPerson(L.personId); const bev = L.mode === 'bev' && p && !p.self;   // eigenes Profil („Ich“): nie „in Vollmacht von“
   const vars = {Name: p ? personName(p) : '', NameMitAnrede: p ? anredeName(p) : '', Geburtsdatum: p && p.birth ? fmtDate(p.birth) : '', Anschrift: p ? addrOneLine(p) : '',
     Aktenzeichen: L.ref, Kundennummer: L.customerNo, Bevollmächtigter: S.settings.me.name, Datum: fmtDate(L.date),
     Krankenkasse: p ? p.healthInsurance : '', Rentenversicherungsnummer: p ? p.pensionNo : '', SteuerID: p ? p.taxId : ''};
@@ -2094,7 +2098,7 @@ function applyVars(text, L){
 }
 // Freigabelink der Vollmacht (Google Drive), nur bei „als Bevollmächtigter“ und wenn im Brief nicht abgeschaltet
 function poaLinkOf(L){
-  const p = getPerson(L.personId); if (L.mode !== 'bev' || !p || !p.poaShare || !p.poaShare.link) return '';
+  const p = getPerson(L.personId); if (L.mode !== 'bev' || !p || p.self || !p.poaShare || !p.poaShare.link) return '';
   return (L.usePoaLink ?? S.settings.letter.poaLink) !== false ? p.poaShare.link : '';
 }
 function logoOn(L){ return !!(senderIsMe(L) && S.settings.stamp && (L.useLogo ?? S.settings.letter.logoAlways)); }
@@ -2305,6 +2309,7 @@ AFTER.brief = () => {
       if (k === 'contactId') { LD.recipient = contactAddress(getContact(el.value)); const r = $('[data-lf="recipient"]'); if (r) r.value = LD.recipient; }
       if (k === 'caseId' && el.value) { const c = getCase(el.value); if (c) { if (!LD.ref && c.ref) LD.ref = c.ref; if (c.personId) LD.personId = c.personId; if (c.contactId && !LD.recipient) { LD.contactId = c.contactId; LD.recipient = contactAddress(getContact(c.contactId)); } } return render(); }
       if (k === 'useMarke' && LD.useMarke && !LD.markeImg && window.MK && MK.freie().length) return MK.naechste(LD).then(render);
+      if (k === 'personId' && getPerson(el.value)?.self) { LD.mode = 'me'; return render(); }
       if (k === 'mode' || k === 'useMarke' || k === 'senderId') return render();
       clearTimeout(upd._t); upd._t = setTimeout(upd, 30);
     });
@@ -2704,6 +2709,11 @@ const ACT = {
   newAsset: () => editAsset(null), editAsset: d => editAsset(S.assets.find(a => a.id === d.id)),
   newNote: () => editNote(null), editNote: d => editNote(S.notes.find(n => n.id === d.id)),
   newPerson: () => editPerson(null), editPerson: d => editPerson(getPerson(d.id)),
+  // Eigenes Profil („Ich“) nachträglich anlegen – Daten aus Einstellungen → Meine Daten, wird danach gekoppelt (einrichtung.js selbstSync)
+  ichHinzu: () => { if (S.persons.some(p => p.self)) return; const me = S.settings.me || {}, t = String(me.name || '').trim().split(/\s+/);
+    S.persons.unshift({id: S.persons.some(p => p.id === 'p_ich') ? 'p_' + uid() : 'p_ich', self:true, role:'Ich', salutation:'—', color:'#1B2A44', firstName: t.length > 1 ? t.slice(0, -1).join(' ') : (t[0] || ''), lastName: t.length > 1 ? t[t.length - 1] : '',
+      birth:'', street: me.street || '', zip: me.zip || '', city: me.city || '', phone: me.phone || '', email: me.email || '', taxId:'', pensionNo:'', healthInsurance:'', notes:''});
+    if (window.ohSelbstSync) window.ohSelbstSync(); save(); render(); toast('Dein eigenes Profil ist angelegt'); },
   newContact: () => editContact(null), editContact: d => editContact(getContact(d.id)),
   briefNewContact: () => editContact(null, c => { LD.contactId = c.id; LD.recipient = contactAddress(c); render(); }),
   briefNewSender: () => editContact(null, c => { LD.senderId = isPrivate(c) ? 'c:' + c.id : LD.senderId; render(); }, {kind:'Privatperson'}),
