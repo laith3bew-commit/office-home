@@ -2,7 +2,8 @@
 // Ohne gültigen Aktivierungsschlüssel läuft nur der Demo-Modus. Ein Schlüssel gilt für genau ein Gerät:
 // Er enthält die Geräte-ID (aus der Windows-MachineGuid abgeleitet) und ist mit Leons privatem Ed25519-Schlüssel
 // signiert (werkzeuge/lizenz.js). Hier steht nur der öffentliche Schlüssel – damit lässt sich nur prüfen, nicht erzeugen.
-// Gespeichert wird der Schlüssel in oh-prefs.json („lizenz“).
+// Gespeichert wird der Schlüssel in oh-prefs.json („lizenz“). Beta-Schlüssel (HO2-) laufen nach einem Datum ab;
+// danach gilt wieder der Demo-Modus, die Live-Daten bleiben unberührt.
 'use strict';
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
@@ -31,29 +32,57 @@ function geraeteId() {
   return (geraetCache = s.match(/.{5}/g).join('-'));
 }
 
-function pruefe(key) {
+// Lokales Datum JJJJ-MM-TT
+function lokalHeute(d) { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+const tageZwischen = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+const DATUM_RX = /^\d{4}-\d{2}-\d{2}$/;
+
+// Vollversion: HO1-<payload>.<sig>, Signatur über die Nutzdaten.
+// Beta (seit 2.18.0): HO2-<payload>.<sig>, Signatur über „HO2|“ + Nutzdaten, Nutzdaten mit „b“ = letzter gültiger Tag.
+// Durch das Präfix in der Signatur lässt sich ein Beta-Schlüssel nicht zu „HO1-“ umbenennen – ältere Versionen lehnen ihn ab.
+// stichtag: das Datum, gegen das der Ablauf geprüft wird (heute, aber nie früher als das zuletzt gesehene Datum).
+function pruefe(key, stichtag) {
   const id = geraeteId();
   if (!id) return { aktiv: false, geraet: null, fehler: 'Die Geräte-ID konnte nicht gelesen werden.' };
   if (!key) return { aktiv: false, geraet: id };
-  const m = /^HO1-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(String(key).replace(/\s+/g, ''));
-  if (!m) return { aktiv: false, geraet: id, fehler: 'Das ist kein gültiger Aktivierungsschlüssel (er beginnt mit „HO1-“).' };
+  const m = /^HO([12])-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(String(key).replace(/\s+/g, ''));
+  if (!m) return { aktiv: false, geraet: id, fehler: 'Das ist kein gültiger Aktivierungsschlüssel (er beginnt mit „HO1-“ oder „HO2-“).' };
+  const beta = m[1] === '2';
   let p; try {
-    const payload = unb64u(m[1]);
-    if (!crypto.verify(null, payload, crypto.createPublicKey(PUBLIC_KEY), unb64u(m[2]))) return { aktiv: false, geraet: id, fehler: 'Der Aktivierungsschlüssel ist ungültig.' };
+    const payload = unb64u(m[2]);
+    const signiert = beta ? Buffer.concat([Buffer.from('HO2|', 'utf8'), payload]) : payload;
+    if (!crypto.verify(null, signiert, crypto.createPublicKey(PUBLIC_KEY), unb64u(m[3]))) return { aktiv: false, geraet: id, fehler: 'Der Aktivierungsschlüssel ist ungültig.' };
     p = JSON.parse(payload.toString('utf8'));
   } catch (e) { return { aktiv: false, geraet: id, fehler: 'Der Aktivierungsschlüssel ist ungültig.' }; }
   if (p.g !== id) return { aktiv: false, geraet: id, fehler: 'Dieser Schlüssel gehört zu einem anderen Gerät. Ein Schlüssel gilt nur für ein Gerät.' };
-  return { aktiv: true, geraet: id, kunde: p.k || '', datum: p.d || '' };
+  if (!beta) return { aktiv: true, geraet: id, kunde: p.k || '', datum: p.d || '' };
+  if (p.v !== 2 || !DATUM_RX.test(p.b || '')) return { aktiv: false, geraet: id, fehler: 'Der Aktivierungsschlüssel ist ungültig.' };
+  const tag = stichtag || lokalHeute(), rest = tageZwischen(tag, p.b);
+  const r = { geraet: id, kunde: p.k || '', datum: p.d || '', beta: true, bis: p.b, rest: Math.max(0, rest) };
+  if (rest < 0) return Object.assign(r, { aktiv: false, abgelaufen: true, fehler: 'Die Beta-Zeit ist abgelaufen.' });
+  return Object.assign(r, { aktiv: true });
 }
 
 module.exports = ({ ipcMain, prefsRead, prefsWrite }) => {
-  ipcMain.handle('oh:lizenzStatus', () => pruefe(prefsRead().lizenz));
+  // Schutz gegen zurückgestellte Uhr: das späteste je gesehene Datum merken und nie davor prüfen
+  const stichtag = () => {
+    const p = prefsRead(), heute = lokalHeute(), z = DATUM_RX.test(p.lizenzZuletzt || '') ? p.lizenzZuletzt : '';
+    if (heute > z) { p.lizenzZuletzt = heute; prefsWrite(p); return heute; }
+    return z;
+  };
+  ipcMain.handle('oh:lizenzStatus', () => pruefe(prefsRead().lizenz, stichtag()));
   ipcMain.handle('oh:lizenzSetzen', (e, key) => {
-    const r = pruefe(String(key || '').trim());
-    if (r.aktiv) { const p = prefsRead(); p.lizenz = String(key).replace(/\s+/g, ''); prefsWrite(p); }
+    const k = String(key || '').replace(/\s+/g, '');
+    const r = pruefe(k, stichtag());
+    if (!r.aktiv) return r;
+    // Eine Vollversion wird nicht durch einen Beta-Schlüssel ersetzt
+    const alt = pruefe(prefsRead().lizenz, stichtag());
+    if (r.beta && alt.aktiv && !alt.beta) return Object.assign({}, alt, { fehler: 'Das Programm ist schon dauerhaft aktiviert – ein Beta-Schlüssel ist nicht nötig.' });
+    const p = prefsRead(); p.lizenz = k; prefsWrite(p);
     return r;
   });
   ipcMain.handle('oh:lizenzEntfernen', () => { const p = prefsRead(); delete p.lizenz; prefsWrite(p); return pruefe(null); });
 };
 module.exports.pruefe = pruefe;
 module.exports.geraeteId = geraeteId;
+module.exports.lokalHeute = lokalHeute;

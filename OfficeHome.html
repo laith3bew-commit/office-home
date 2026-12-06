@@ -2727,8 +2727,10 @@ const ACT = {
     if (!k.trim()) { if (msg) msg.textContent = lizFehler('Bitte den Aktivierungsschlüssel einfügen.'); return; }
     if (!DESKTOP || !window.officeHome.lizenzSetzen) { if (msg) msg.textContent = lizFehler('Nur im Desktop-Programm.'); return; }
     const r = await window.officeHome.lizenzSetzen(k.trim()); LIZ = r;
-    if (!r.aktiv) { if (msg) msg.textContent = lizFehler(r.fehler || 'Der Aktivierungsschlüssel ist ungültig.'); return; }
-    toast(TL('Aktiviert – der Live-Modus ist frei', 'تفعّل – الوضع الحقيقي (Live) صار مفتوح')); await setMode('live');
+    if (!r.aktiv || r.fehler) { if (msg) msg.textContent = lizFehler(r.fehler || 'Der Aktivierungsschlüssel ist ungültig.'); return; }
+    toast(r.beta ? TL('Beta aktiviert bis ' + fmtDate(r.bis), 'البيتا تفعّلت لحد ' + fmtDate(r.bis)) : TL('Aktiviert – der Live-Modus ist frei', 'تفعّل – الوضع الحقيقي (Live) صار مفتوح'));
+    if (MODE === 'live') render(); else await setMode('live');
+    betaErinnern();
   },
   setTheme: d => { themeSet(d.id); render(); },
   setLang: d => { if ((window.OH_LANG || 'de') !== d.id && window.ohSetLang) window.ohSetLang(d.id); },
@@ -2987,14 +2989,19 @@ let LIZ = {aktiv:false, geraet:null};
 async function lizenzLaden(){ try { LIZ = DESKTOP && window.officeHome.lizenzStatus ? await window.officeHome.lizenzStatus() : {aktiv:false, geraet:null, fehler:'Nur im Desktop-Programm.'}; } catch (e) { LIZ = {aktiv:false, geraet:null}; } return LIZ; }
 // zweisprachige Texte (Karten mit Markup sind no-i18n und übersetzen sich hier selbst)
 const TL = (de, ar) => (window.OH_LANG === 'ar' ? ar : de);
-const LIZ_FEHLER_AR = {'Die Geräte-ID konnte nicht gelesen werden.':'ما قدرنا نقرا رقم الجهاز.', 'Das ist kein gültiger Aktivierungsschlüssel (er beginnt mit „HO1-“).':'هاد مش مفتاح تفعيل صحيح (لازم يبلّش بـ «HO1-»).',
+const LIZ_FEHLER_AR = {'Die Geräte-ID konnte nicht gelesen werden.':'ما قدرنا نقرا رقم الجهاز.', 'Das ist kein gültiger Aktivierungsschlüssel (er beginnt mit „HO1-“ oder „HO2-“).':'هاد مش مفتاح تفعيل صحيح (لازم يبلّش بـ «HO1-» أو «HO2-»).',
+  'Die Beta-Zeit ist abgelaufen.':'فترة البيتا خلصت.', 'Das Programm ist schon dauerhaft aktiviert – ein Beta-Schlüssel ist nicht nötig.':'البرنامج مفعّل للأبد، ما بتحتاج مفتاح بيتا.',
   'Der Aktivierungsschlüssel ist ungültig.':'مفتاح التفعيل غلط.', 'Dieser Schlüssel gehört zu einem anderen Gerät. Ein Schlüssel gilt nur für ein Gerät.':'هالمفتاح لجهاز تاني. كل مفتاح بيشتغل على جهاز واحد بس.',
   'Nur im Desktop-Programm.':'بس ببرنامج سطح المكتب.', 'Bitte den Aktivierungsschlüssel einfügen.':'الصق مفتاح التفعيل لو سمحت.'};
 const lizFehler = t => TL(t, LIZ_FEHLER_AR[t] || t);
 function lizenzSperre(){
   closeModal(); const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'modal';
-  bg.innerHTML = `<div class="modal no-i18n" style="width:min(520px,94vw)"><h3>${icon('schloss')} ${TL('Live-Modus gesperrt', 'الوضع الحقيقي (Live) مقفول')}</h3>
-    <div style="padding:0 18px">${TL(`<p>Das Programm ist noch nicht aktiviert. Bis dahin kannst du alles im <b>Demo-Modus</b> mit Beispieldaten ansehen und ausprobieren.</p>
+  const ab = LIZ && LIZ.abgelaufen;
+  bg.innerHTML = `<div class="modal no-i18n" style="width:min(520px,94vw)"><h3>${icon('schloss')} ${ab ? TL('Beta-Zeit abgelaufen', 'فترة البيتا خلصت') : TL('Live-Modus gesperrt', 'الوضع الحقيقي (Live) مقفول')}</h3>
+    <div style="padding:0 18px">${ab ? TL(`<p>Deine Beta-Zeit ist am <b>${esc(fmtDate(LIZ.bis))}</b> abgelaufen. Das Programm läuft jetzt wieder im <b>Demo-Modus</b>.</p>
+    <p><b>Deine Daten sind nicht verloren.</b> Sie bleiben gespeichert und sind sofort wieder da, sobald du unter <b>Einstellungen → Allgemein → Aktivierung</b> einen neuen Schlüssel eingibst.</p>`,
+    `<p>فترة البيتا تبعك خلصت بـ <b>${esc(fmtDate(LIZ.bis))}</b>. البرنامج رجع يشتغل بـ<b>الوضع التجريبي (Demo)</b>.</p>
+    <p><b>بياناتك ما راحت.</b> كلها محفوظة وبترجع فوراً لما تحط مفتاح جديد من <b>الإعدادات ← عام ← التفعيل</b>.</p>`) : TL(`<p>Das Programm ist noch nicht aktiviert. Bis dahin kannst du alles im <b>Demo-Modus</b> mit Beispieldaten ansehen und ausprobieren.</p>
     <p>Um mit deinen echten Daten zu arbeiten: <b>Einstellungen → Allgemein → Aktivierung</b> öffnen und den Aktivierungsschlüssel eingeben. Ein Schlüssel gilt nur für dieses eine Gerät.</p>`,
     `<p>البرنامج لسا مش مفعّل. لحد ما يتفعّل فيك تشوف وتجرّب كل شي بـ<b>الوضع التجريبي (Demo)</b> مع بيانات أمثلة.</p>
     <p>مشان تشتغل ببياناتك الحقيقية: افتح <b>الإعدادات ← عام ← التفعيل</b> وحط مفتاح التفعيل. كل مفتاح بيشتغل على هالجهاز بس.</p>`)}</div>
@@ -3002,17 +3009,41 @@ function lizenzSperre(){
   document.body.appendChild(bg);
   bg.addEventListener('click', e => { const c = e.target.closest('[data-c]'); if (!c && e.target !== bg) return; closeModal(); if (c && c.dataset.c === 'hin') { UI.setTab = 'allgemein'; location.hash = '#/settings?tab=allgemein'; setTimeout(() => { const k = $('#lizCard'); if (k) k.scrollIntoView({block:'center'}); }, 150); } });
 }
+function lizEingabe(){
+  const L = LIZ || {};
+  return `<p class="small" style="margin-top:12px">${TL('1. Schicke diese <b>Geräte-ID</b> an den Verkäufer:', '١. ابعت <b>رقم الجهاز</b> هاد للبيّاع:')}</p>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font:600 16px Consolas,monospace;letter-spacing:1px" dir="ltr">${esc(L.geraet || '–')}</b>${L.geraet ? `<button class="btn sm" data-act="lizKopie">${icon('kopieren')}${TL('Kopieren', 'نسخ')}</button>` : ''}</div>
+    <p class="small" style="margin-top:12px">${TL('2. Den Aktivierungsschlüssel, den du bekommst (beginnt mit „HO1-“ oder „HO2-“), hier einfügen:', '٢. الصق هون مفتاح التفعيل اللي بيوصلك (بيبلّش بـ «HO1-» أو «HO2-»):')}</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="lizKey" dir="ltr" style="flex:1;min-width:240px;font-family:Consolas,monospace" placeholder="HO1-… / HO2-…" autocomplete="off" spellcheck="false"><button class="btn pri" data-act="lizSetzen">${icon('schloss-offen')}${TL('Aktivieren', 'فعّل')}</button></div>
+    <div id="lizMsg" class="small" style="margin-top:6px;color:var(--danger)">${!L.fehler || L.abgelaufen || (L.fehler && L.geraet) ? '' : esc(lizFehler(L.fehler))}</div>`;
+}
 function lizenzCardHTML(){
   const L = LIZ || {};
+  if (L.aktiv && L.beta) return `<div class="card no-i18n" id="lizCard"><h3>${TL('Aktivierung', 'التفعيل')}</h3><p style="margin-top:0"><span class="badge blue">Beta</span> <b>${TL('Beta bis', 'بيتا لحد')} ${esc(fmtDate(L.bis))}</b> · ${L.rest === 0 ? TL('heute letzter Tag', 'اليوم آخر يوم') : L.rest === 1 ? TL('noch 1 Tag', 'باقي يوم واحد') : TL('noch ' + L.rest + ' Tage', 'باقي ' + L.rest + ' يوم')}${L.kunde ? ' · ' + TL('für', 'لـ') + ' <b>' + esc(L.kunde) + '</b>' : ''}</p>
+    <p class="small muted">${TL('Nach Ablauf läuft das Programm wieder im Demo-Modus. Deine Daten bleiben gespeichert und sind mit einem neuen Schlüssel sofort wieder da.', 'بعد ما تخلص المدة بيرجع البرنامج للوضع التجريبي (Demo). بياناتك بتضل محفوظة وبترجع فوراً مع مفتاح جديد.')}</p>
+    ${lizEingabe()}</div>`;
   if (L.aktiv) return `<div class="card no-i18n" id="lizCard"><h3>${TL('Aktivierung', 'التفعيل')}</h3><p style="margin-top:0"><span class="badge green">${TL('aktiviert', 'مفعّل')}</span> ${L.kunde ? TL('für', 'لـ') + ' <b>' + esc(L.kunde) + '</b> ' : ''}${L.datum ? '· ' + TL('seit', 'من') + ' ' + esc(fmtDate(L.datum)) : ''}</p>
     <p class="small muted">${TL('Geräte-ID', 'رقم الجهاز')}: <b style="font-family:Consolas,monospace">${esc(L.geraet || '')}</b> · ${TL('Der Schlüssel gilt nur für dieses Gerät.', 'المفتاح بيشتغل على هالجهاز بس.')}</p></div>`;
+  if (L.abgelaufen) return `<div class="card no-i18n" id="lizCard"><h3>${TL('Aktivierung', 'التفعيل')}</h3>
+    <p style="margin-top:0"><span class="badge red">${TL('Beta abgelaufen', 'البيتا خلصت')}</span> ${TL('Die Beta-Zeit ist am <b>' + esc(fmtDate(L.bis)) + '</b> abgelaufen. Jetzt läuft wieder der Demo-Modus. Deine Daten bleiben gespeichert und sind mit einem neuen Schlüssel sofort wieder da.', 'فترة البيتا خلصت بـ <b>' + esc(fmtDate(L.bis)) + '</b>. هلق رجع الوضع التجريبي (Demo). بياناتك محفوظة وبترجع فوراً مع مفتاح جديد.')}</p>
+    ${lizEingabe()}</div>`;
   return `<div class="card no-i18n" id="lizCard"><h3>${TL('Aktivierung', 'التفعيل')}</h3>
     <p style="margin-top:0"><span class="badge amber">${TL('nicht aktiviert', 'مش مفعّل')}</span> ${TL('Ohne Aktivierung läuft nur der Demo-Modus. Den Live-Modus mit deinen echten Daten gibt es nach der Aktivierung.', 'بدون تفعيل بيشتغل بس الوضع التجريبي (Demo). الوضع الحقيقي (Live) ببياناتك بيفتح بعد التفعيل.')}</p>
-    <p class="small">${TL('1. Schicke diese <b>Geräte-ID</b> an den Verkäufer:', '١. ابعت <b>رقم الجهاز</b> هاد للبيّاع:')}</p>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font:600 16px Consolas,monospace;letter-spacing:1px" dir="ltr">${esc(L.geraet || '–')}</b>${L.geraet ? `<button class="btn sm" data-act="lizKopie">${icon('kopieren')}${TL('Kopieren', 'نسخ')}</button>` : ''}</div>
-    <p class="small" style="margin-top:12px">${TL('2. Den Aktivierungsschlüssel, den du bekommst (beginnt mit „HO1-“), hier einfügen:', '٢. الصق هون مفتاح التفعيل اللي بيوصلك (بيبلّش بـ «HO1-»):')}</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="lizKey" dir="ltr" style="flex:1;min-width:240px;font-family:Consolas,monospace" placeholder="HO1-…" autocomplete="off" spellcheck="false"><button class="btn pri" data-act="lizSetzen">${icon('schloss-offen')}${TL('Aktivieren', 'فعّل')}</button></div>
-    <div id="lizMsg" class="small" style="margin-top:6px;color:var(--danger)">${L.fehler && L.geraet ? '' : esc(lizFehler(L.fehler || ''))}</div></div>`;
+    ${lizEingabe()}</div>`;
+}
+// Beta: 7 Tage vor Ablauf eine Mitteilung in der Glocke; nach Ablauf zurück in den Demo-Modus
+function betaErinnern(){
+  const L = LIZ || {};
+  if (!L.aktiv || !L.beta || MODE !== 'live' || L.rest > 7 || !window.ohMelden) return;
+  window.ohMelden({ typ:'system', key:'beta-ende-' + L.bis, link:'#/settings?tab=allgemein',
+    title: TL('Beta-Zeit endet am ' + fmtDate(L.bis), 'فترة البيتا بتخلص بـ ' + fmtDate(L.bis)),
+    lines: [TL('Noch ' + L.rest + ' Tage. Danach läuft das Programm im Demo-Modus – deine Daten bleiben gespeichert.', 'باقي ' + L.rest + ' يوم. بعدها البرنامج بيرجع للوضع التجريبي (Demo)، وبياناتك بتضل محفوظة.'),
+      TL('Für die Vollversion: Einstellungen → Allgemein → Aktivierung.', 'للنسخة الكاملة: الإعدادات ← عام ← التفعيل.')] });
+}
+async function lizenzWache(){
+  await lizenzLaden();
+  if (MODE === 'live' && !LIZ.aktiv) { await setMode('demo'); lizenzSperre(); return; }
+  betaErinnern();
 }
 async function setMode(m){
   if (m === MODE) return;
@@ -4324,13 +4355,18 @@ function initBuero(){
 // ---------- Start ----------
 (async () => {
   await lizenzLaden();
-  try { await DB.open(); MODE = (await DB.get('kv', 'mode')) === 'demo' || !LIZ.aktiv ? 'demo' : 'live'; const st = await DB.get('kv', stateKey()); if (st) S = migrate(st); else if (MODE === 'demo') { S = buildDemoState(); await flushSave(); } }
+  let betaVorbei = false;
+  try { await DB.open(); const gemerkt = await DB.get('kv', 'mode'); betaVorbei = gemerkt !== 'demo' && !LIZ.aktiv && !!LIZ.abgelaufen; MODE = gemerkt === 'demo' || !LIZ.aktiv ? 'demo' : 'live'; const st = await DB.get('kv', stateKey()); if (st) S = migrate(st); else if (MODE === 'demo') { S = buildDemoState(); await flushSave(); } }
   catch (e) { DB.db = null; document.body.insertAdjacentHTML('afterbegin', '<div class="banner red" style="margin:0;border-radius:0">Lokaler Speicher nicht verfügbar – bitte mit Google Chrome oder Microsoft Edge öffnen. Änderungen werden sonst nicht gespeichert.</div>'); }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   document.body.classList.toggle('is-demo', MODE === 'demo');
   window.OH_READY = true; // Zustand geladen – ab jetzt dürfen Zusatzmodule (Mitteilungen) speichern
   themeSet(themeGet()); render(); initUpdates(); initMcp(); initScan(); initKalender(); initBuero();
   if (memCfg().root) { await memLoadStatus(); render(); }
+  // Beta: Ablauf melden (wer zuletzt live war), Erinnerung 7 Tage vorher, stündlich neu prüfen
+  if (betaVorbei) { let n = 0; const t = setInterval(() => { if (++n > 60 || MODE !== 'demo' || !LIZ.abgelaufen) return clearInterval(t); if (!$('#modal')) { clearInterval(t); lizenzSperre(); } }, 2000); }
+  setTimeout(betaErinnern, 3000);
+  setInterval(lizenzWache, 60 * 60 * 1000);
 })();
 </script>
 <script src="mitteilungen.js"></script>

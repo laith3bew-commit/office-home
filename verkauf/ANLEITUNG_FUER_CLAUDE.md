@@ -57,8 +57,10 @@ Ohne Aktivierung läuft **nur der Demo-Modus**: Der Nutzer kann alles mit Beispi
 
 1. **Einstellungen → Allgemein → Aktivierung** öffnen. Dort steht die **Geräte-ID** (Form `XXXXX-XXXXX-XXXXX-XXXXX`) mit dem Knopf „Kopieren“.
 2. Der Nutzer schickt die Geräte-ID an den Verkäufer, von dem er das Programm gekauft hat.
-3. Er bekommt einen **Aktivierungsschlüssel** zurück, der mit `HO1-` beginnt. Den fügt er ins Feld ein und klickt auf **„Aktivieren“**. Danach wechselt das Programm in den Live-Modus, und der Einrichtungs-Assistent beginnt.
+3. Er bekommt einen **Aktivierungsschlüssel** zurück, der mit `HO1-` (Vollversion) oder `HO2-` (Beta, zeitlich begrenzt) beginnt. Den fügt er ins Feld ein und klickt auf **„Aktivieren“**. Danach wechselt das Programm in den Live-Modus, und der Einrichtungs-Assistent beginnt.
 4. Der Schlüssel gilt **nur für dieses eine Gerät**. Auf einem anderen PC meldet das Programm „Dieser Schlüssel gehört zu einem anderen Gerät“. Für einen neuen PC braucht er einen neuen Schlüssel vom Verkäufer.
+
+**Beta-Schlüssel (`HO2-`, ab Version 2.18.0):** Damit läuft der Live-Modus bis zu einem Datum. In der Karte „Aktivierung“ steht dann „Beta bis …“ mit den restlichen Tagen. 7 Tage vor dem Ende kommt eine Mitteilung in der Glocke. Nach dem Ende wechselt das Programm in den Demo-Modus und zeigt das Fenster „Beta-Zeit abgelaufen“. **Die Daten bleiben gespeichert.** Mit einem neuen Schlüssel (Vollversion `HO1-` oder neue Beta) sind sie sofort wieder da. Das Zurückstellen der Uhr hilft nicht: Das Programm merkt sich das späteste gesehene Datum. Ältere Versionen (bis 2.17.3) lehnen Beta-Schlüssel ab, also vorher aktualisieren.
 
 Der Aktivierungsschlüssel ist kein Passwort, er darf also auch in den Chat. Erzeuge oder errate aber nie selbst einen Schlüssel.
 
