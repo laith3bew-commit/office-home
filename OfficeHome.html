@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Home Office</title>
-<script>try{document.documentElement.dataset.theme=localStorage.getItem('oh-theme')||'system'}catch(e){document.documentElement.dataset.theme='system'}try{if(localStorage.getItem('oh-lang')==='ar'){document.documentElement.dir='rtl'}}catch(e){}</script>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('oh-theme')||'system'}catch(e){document.documentElement.dataset.theme='system'}try{if(localStorage.getItem('oh-lang')==='ar'){document.documentElement.dir='rtl'}}catch(e){}try{document.documentElement.dataset.look=localStorage.getItem('oh-look')||'glas';document.documentElement.dataset.glasfx=localStorage.getItem('oh-glasfx')||'an'}catch(e){document.documentElement.dataset.look='glas'}</script>
 <script src="farben.js"></script>
 <style>
 @font-face{font-family:'Manrope';src:url('fonts/manrope-latin-300-normal.woff2') format('woff2');font-weight:300;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
@@ -773,8 +773,11 @@ html[dir=rtl] .app.sidemini .sidetog svg{transform:scaleX(-1) rotate(180deg)}
 .notice ul{margin:8px 0 0;padding-left:30px;font-size:12.5px;line-height:1.5;color:#C9D3DE} .notice .na{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .notice .na .btn{background:transparent;color:var(--brand-ink);border-color:rgba(169,184,202,.45)}
 </style>
+<link rel="stylesheet" href="glas.css">
+<script src="glas.js"></script>
 </head>
 <body>
+<script src="i18n-en.js"></script>
 <script src="i18n.js"></script>
 <script src="vorlagen.js"></script>
 <div class="app">
@@ -2563,8 +2566,8 @@ VIEWS.settings = (id, q) => {
   return `<div class="head"><div class="grow"><h1>Einstellungen</h1></div></div>
   <div class="setwrap"><nav class="setnav">${SET_SECS.map(x => `<button class="${tab === x.v ? 'on' : ''}" data-act="setTab" data-id="${x.v}">${icon(x.i)}${x.l}</button>`).join('')}</nav>
   <div class="setbody">
-  ${sec('allgemein', `${lizenzCardHTML()}${DESKTOP ? `<div class="card"><h3>Systemprüfung</h3><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="btn" data-act="sysPruefen">${icon('update')}Jetzt prüfen</button><span class="small muted">Prüft, ob alle Zusatzprogramme da sind (PDF-Programm, Scanner, Internet, Claude …), und zeigt, wie du Fehlendes installierst – selbst oder mit Claude.</span></div></div>` : ''}<div class="card"><h3>Darstellung</h3><div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><span class="themesw">${[['hell', 'Hell'], ['dunkel', 'Dunkel'], ['system', 'System']].map(([v, l]) => `<button class="${themeGet() === v ? 'on' : ''}" data-act="setTheme" data-id="${v}">${l}</button>`).join('')}</span><span class="small muted">„System“ folgt der Einstellung von Windows (hell oder dunkel). Briefe und Berichte bleiben immer auf weißem Papier.</span></div>
-    <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:14px"><b class="small">Sprache der Bedienung</b><span class="themesw langsw no-i18n">${[['de', 'Deutsch'], ['ar', 'العربية']].map(([v, l]) => `<button class="${(window.OH_LANG || 'de') === v ? 'on' : ''}" data-act="setLang" data-id="${v}">${l}</button>`).join('')}</span><span class="small muted">Briefe, Vorlagen und Berichte bleiben immer Deutsch (DIN 5008).</span></div>
+  ${sec('allgemein', `${lizenzCardHTML()}${DESKTOP ? `<div class="card"><h3>Systemprüfung</h3><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="btn" data-act="sysPruefen">${icon('update')}Jetzt prüfen</button><span class="small muted">Prüft, ob alle Zusatzprogramme da sind (PDF-Programm, Scanner, Internet, Claude …), und zeigt, wie du Fehlendes installierst – selbst oder mit Claude.</span></div></div>` : ''}<div class="card"><h3>Darstellung</h3><div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:14px"><b class="small">Erscheinungsbild</b><span class="themesw">${[['glas', 'Glas'], ['klassisch', 'Klassisch']].map(([v, l]) => `<button class="${(window.ohLook ? window.ohLook() : 'glas') === v ? 'on' : ''}" data-act="setLook" data-id="${v}">${l}</button>`).join('')}</span><span class="small muted">Glas = durchscheinende Karten mit sanfter Bewegung. Klassisch = das bisherige Aussehen. Daten und Aufbau bleiben gleich.</span></div>${(window.ohLook ? window.ohLook() : 'glas') === 'glas' ? `<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:14px"><b class="small">Effekte</b><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" data-act="glasFx" ${(window.ohGlasFx ? window.ohGlasFx() : 'an') === 'an' ? 'checked' : ''}><span class="small">Unschärfe und Bewegung</span></label><span class="small muted">Auf langsamen Computern ausschalten.</span></div>` : ''}<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><span class="themesw">${[['hell', 'Hell'], ['dunkel', 'Dunkel'], ['system', 'System']].map(([v, l]) => `<button class="${themeGet() === v ? 'on' : ''}" data-act="setTheme" data-id="${v}">${l}</button>`).join('')}</span><span class="small muted">„System“ folgt der Einstellung von Windows (hell oder dunkel). Briefe und Berichte bleiben immer auf weißem Papier.</span></div>
+    <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:14px"><b class="small">Sprache der Bedienung</b><span class="themesw langsw no-i18n">${[['de', 'Deutsch'], ['en', 'English'], ['ar', 'العربية']].map(([v, l]) => `<button class="${(window.OH_LANG || 'de') === v ? 'on' : ''}" data-act="setLang" data-id="${v}">${l}</button>`).join('')}</span><span class="small muted">Briefe, Vorlagen und Berichte bleiben immer Deutsch (DIN 5008).</span></div>
     ${window.ohFarben ? `<div style="margin-top:18px"><b class="small">Name und Farben des Programms</b>${window.ohFarben.auswahlHTML()}</div>` : ''}
     ${window.ohEinrichtung && MODE === 'live' ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px"><b class="small">Hilfe</b><button class="btn sm" data-act="suTour">${icon('info')}Rundgang starten</button><button class="btn sm" data-act="suHilfe">Hilfe-Karten wieder zeigen</button><button class="btn sm" data-act="suNeu">Einrichtung erneut öffnen</button></div>` : ''}</div>`)}
   ${sec('daten', `<div class="card"><h3>Meine Daten (Bevollmächtigter / Absender)</h3><div class="modal" style="box-shadow:none;width:100%;max-height:none"><form style="padding:0" onsubmit="return false">
@@ -2733,6 +2736,8 @@ const ACT = {
     betaErinnern();
   },
   setTheme: d => { themeSet(d.id); render(); },
+  setLook: d => { if (window.ohSetLook) window.ohSetLook(d.id); if (typeof teamSenden === 'function') setTimeout(teamSenden, 50); render(); },
+  glasFx: (d, el) => { if (window.ohSetGlasFx) window.ohSetGlasFx(el && el.checked === false ? 'aus' : 'an'); setTimeout(render, 0); },
   setLang: d => { if ((window.OH_LANG || 'de') !== d.id && window.ohSetLang) window.ohSetLang(d.id); },
   suTour: () => { const su = S.settings.setup || (S.settings.setup = {fertig:true}); su.fertig = true; save(); window.ohRundgang && window.ohRundgang(); },
   suHilfe: () => { const su = S.settings.setup || (S.settings.setup = {fertig:true}); su.hilfe = {}; su.hilfeAus = false; save(); toast('Hilfe-Karten erscheinen wieder beim ersten Öffnen jeder Seite'); },
@@ -2988,7 +2993,7 @@ function modeSwitchHTML(){
 let LIZ = {aktiv:false, geraet:null};
 async function lizenzLaden(){ try { LIZ = DESKTOP && window.officeHome.lizenzStatus ? await window.officeHome.lizenzStatus() : {aktiv:false, geraet:null, fehler:'Nur im Desktop-Programm.'}; } catch (e) { LIZ = {aktiv:false, geraet:null}; } return LIZ; }
 // zweisprachige Texte (Karten mit Markup sind no-i18n und übersetzen sich hier selbst)
-const TL = (de, ar) => (window.OH_LANG === 'ar' ? ar : de);
+const TL = (de, ar, en) => (window.OH_LANG === 'ar' ? ar : window.ohTx ? window.ohTx(de, ar, en) : de);
 const LIZ_FEHLER_AR = {'Die Geräte-ID konnte nicht gelesen werden.':'ما قدرنا نقرا رقم الجهاز.', 'Das ist kein gültiger Aktivierungsschlüssel (er beginnt mit „HO1-“ oder „HO2-“).':'هاد مش مفتاح تفعيل صحيح (لازم يبلّش بـ «HO1-» أو «HO2-»).',
   'Die Beta-Zeit ist abgelaufen.':'فترة البيتا خلصت.', 'Das Programm ist schon dauerhaft aktiviert – ein Beta-Schlüssel ist nicht nötig.':'البرنامج مفعّل للأبد، ما بتحتاج مفتاح بيتا.',
   'Der Aktivierungsschlüssel ist ungültig.':'مفتاح التفعيل غلط.', 'Dieser Schlüssel gehört zu einem anderen Gerät. Ein Schlüssel gilt nur für ein Gerät.':'هالمفتاح لجهاز تاني. كل مفتاح بيشتغل على جهاز واحد بس.',
@@ -3001,10 +3006,14 @@ function lizenzSperre(){
     <div style="padding:0 18px">${ab ? TL(`<p>Deine Beta-Zeit ist am <b>${esc(fmtDate(LIZ.bis))}</b> abgelaufen. Das Programm läuft jetzt wieder im <b>Demo-Modus</b>.</p>
     <p><b>Deine Daten sind nicht verloren.</b> Sie bleiben gespeichert und sind sofort wieder da, sobald du unter <b>Einstellungen → Allgemein → Aktivierung</b> einen neuen Schlüssel eingibst.</p>`,
     `<p>فترة البيتا تبعك خلصت بـ <b>${esc(fmtDate(LIZ.bis))}</b>. البرنامج رجع يشتغل بـ<b>الوضع التجريبي (Demo)</b>.</p>
-    <p><b>بياناتك ما راحت.</b> كلها محفوظة وبترجع فوراً لما تحط مفتاح جديد من <b>الإعدادات ← عام ← التفعيل</b>.</p>`) : TL(`<p>Das Programm ist noch nicht aktiviert. Bis dahin kannst du alles im <b>Demo-Modus</b> mit Beispieldaten ansehen und ausprobieren.</p>
+    <p><b>بياناتك ما راحت.</b> كلها محفوظة وبترجع فوراً لما تحط مفتاح جديد من <b>الإعدادات ← عام ← التفعيل</b>.</p>`,
+    `<p>Your beta period ended on <b>${esc(fmtDate(LIZ.bis))}</b>. The program is now running in <b>demo mode</b> again.</p>
+    <p><b>Your data is not lost.</b> It stays saved and comes back right away as soon as you enter a new key under <b>Settings → General → Activation</b>.</p>`) : TL(`<p>Das Programm ist noch nicht aktiviert. Bis dahin kannst du alles im <b>Demo-Modus</b> mit Beispieldaten ansehen und ausprobieren.</p>
     <p>Um mit deinen echten Daten zu arbeiten: <b>Einstellungen → Allgemein → Aktivierung</b> öffnen und den Aktivierungsschlüssel eingeben. Ein Schlüssel gilt nur für dieses eine Gerät.</p>`,
     `<p>البرنامج لسا مش مفعّل. لحد ما يتفعّل فيك تشوف وتجرّب كل شي بـ<b>الوضع التجريبي (Demo)</b> مع بيانات أمثلة.</p>
-    <p>مشان تشتغل ببياناتك الحقيقية: افتح <b>الإعدادات ← عام ← التفعيل</b> وحط مفتاح التفعيل. كل مفتاح بيشتغل على هالجهاز بس.</p>`)}</div>
+    <p>مشان تشتغل ببياناتك الحقيقية: افتح <b>الإعدادات ← عام ← التفعيل</b> وحط مفتاح التفعيل. كل مفتاح بيشتغل على هالجهاز بس.</p>`,
+    `<p>The program is not activated yet. Until then you can view and try everything in <b>demo mode</b> with sample data.</p>
+    <p>To work with your real data: open <b>Settings → General → Activation</b> and enter the activation key. A key only works on this one device.</p>`)}</div>
     <div class="acts"><span class="sp"></span><button class="btn" data-c="zu">${TL('Schließen', 'سكّر')}</button><button class="btn pri" data-c="hin">${TL('Zur Aktivierung', 'روح للتفعيل')}</button></div></div>`;
   document.body.appendChild(bg);
   bg.addEventListener('click', e => { const c = e.target.closest('[data-c]'); if (!c && e.target !== bg) return; closeModal(); if (c && c.dataset.c === 'hin') { UI.setTab = 'allgemein'; location.hash = '#/settings?tab=allgemein'; setTimeout(() => { const k = $('#lizCard'); if (k) k.scrollIntoView({block:'center'}); }, 150); } });
@@ -4188,7 +4197,7 @@ async function initKalender(){
 // Bestehende Bereiche bleiben unverändert. Das Büro beobachtet alle 5 Sekunden, was sich in den Daten geändert hat,
 // und gibt daraus den Mitarbeitern Aufgaben. Rückfragen des Sekretariats beantwortet Leon im Büro.
 const BU = {frame:null, geladen:false, snap:null, fragen:0, theme:'', sessionGruss:false, sichtbar:false, extern:false};
-const buTheme = () => { const t = themeGet(); return t === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dunkel' : 'hell') : t; };
+const buTheme = () => { if (document.documentElement.dataset.look === 'glas') return 'dunkel'; const t = themeGet(); return t === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dunkel' : 'hell') : t; };
 const buPost = m => { if (BU.extern) { if (BU.geladen) window.officeHome.bueroAnFenster(m); return; } if (BU.frame && BU.geladen) BU.frame.contentWindow.postMessage(m, '*'); };
 VIEWS.office = () => BU.extern ? `<div class="head"><div class="grow"><h1>${icon('alle')}Büro</h1></div></div>
   <div class="card" style="max-width:640px"><h3>${icon('info')}Das Büro läuft in einem eigenen Fenster</h3>

@@ -1,0 +1,88 @@
+/* Home Office – Erscheinungsbild „Glas“ (2.19.0)
+   Reine Darstellungsschicht über dem klassischen Design: gleiche Seiten, Knöpfe und Daten.
+   Aktiv mit <html data-look="glas">. Mit data-glasfx="aus" ohne Unschärfe und ohne Bewegung (schwache Geräte).
+   Stil aus dem Erklärvideo: Navy-Hintergrund mit wandernden Lichtflecken, Glaskarten, Schrift Readex Pro. */
+@font-face{font-family:'Readex Pro';src:url('fonts/ReadexPro-VF.ttf') format('truetype');font-weight:160 700;font-display:swap}
+:root[data-look=glas]{color-scheme:dark;
+  --font:'Readex Pro','IBM Plex Sans Arabic','Segoe UI',system-ui,sans-serif; --hand:'Readex Pro','IBM Plex Sans Arabic','Segoe UI',sans-serif; --radius:26px; --radius-sm:16px;
+  --bg:#0F1726; --panel:rgba(255,255,255,.08); --panel2:rgba(255,255,255,.05); --hover:rgba(255,255,255,.10); --ink:#FFFFFF; --muted:rgba(255,255,255,.64);
+  --line:rgba(255,255,255,.16); --line2:rgba(255,255,255,.08);
+  --brand:transparent; --brand-ink:#FFFFFF; --brand-muted:rgba(255,255,255,.55); --brand-hover:rgba(255,255,255,.08); --brand-on:rgba(255,255,255,.16);
+  --accent:#F4F0E8; --on-accent:#1B2A44; --accent2:#A9B8CA; --accent-soft:rgba(169,184,202,.16); --focus:#A9B8CA; --dotgrid:transparent;
+  --danger:#FF8A8A; --danger-soft:rgba(255,93,93,.16); --warn:#E5B85C; --warn-soft:rgba(229,184,92,.15); --ok:#6FC39A; --ok-soft:rgba(111,195,154,.15);
+  --shadow:0 18px 50px rgba(0,0,0,.30);
+  --c-1:#F4F0E8; --c-in:#A9B8CA; --c-out:#F4F0E8; --c-3:#7D90A8; --c-warn:#E5B85C; --c-ok:#6FC39A; --c-danger:#FF8A8A; --c-text:rgba(255,255,255,.62); --c-grid:rgba(255,255,255,.12); --c-ink:#FFFFFF; --c-4:#4F6785; --c-5:#C9D3DE; --c-6:#3B5272; --c-7:#8FA2B8; --c-dot:#1B2A44;
+  --t1:#F4F0E8;--t1f:#1B2A44;--t2:#A9B8CA;--t2f:#1B2A44;--t3:#4F6785;--t3f:#F4F0E8;--t4:#C9D3DE;--t4f:#1B2A44;--t5:#7D90A8;--t5f:#0F1726;--t6:#2E4468;--t6f:#F4F0E8;--t7:#8FA2B8;--t7f:#1B2A44;--t8:#3B5272;--t8f:#F4F0E8;--t9:#E2DCD0;--t9f:#1B2A44;
+  --glas:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.03) 50%,rgba(255,255,255,.05)),rgba(255,255,255,.06);
+  --glas-fest:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.02)),rgba(19,29,48,.94);
+  --glas-rand:rgba(255,255,255,.22); --glas-blur:blur(18px) saturate(130%);
+  --weich:cubic-bezier(.22,.61,.36,1); --rein:cubic-bezier(.34,1.4,.64,1);
+}
+:root[data-look=glas][data-glasfx=aus]{--glas:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03)),rgba(27,42,68,.92); --glas-blur:none}
+
+/* Hintergrund: Navy, drei weiche Lichtflecken, Vignette */
+:root[data-look=glas] body{background:#0F1726}
+:root[data-look=glas] body::before,:root[data-look=glas] body::after{content:'';position:fixed;pointer-events:none;z-index:-1}
+:root[data-look=glas] body::before{inset:-25%;
+  background:radial-gradient(34% 32% at 24% 30%,rgba(79,103,133,.78),transparent 70%),radial-gradient(28% 28% at 76% 20%,rgba(169,184,202,.34),transparent 70%),radial-gradient(24% 24% at 64% 80%,rgba(229,184,92,.15),transparent 70%);
+  filter:blur(28px);will-change:transform;animation:glasWandern 60s ease-in-out infinite alternate}
+:root[data-look=glas] body::after{inset:0;background:radial-gradient(120% 90% at 50% 45%,transparent 55%,rgba(5,8,14,.55))}
+@keyframes glasWandern{0%{transform:translate3d(0,0,0) rotate(0) scale(1)}35%{transform:translate3d(3%,-2%,0) rotate(4deg) scale(1.04)}70%{transform:translate3d(-2%,3%,0) rotate(-3deg) scale(1.02)}100%{transform:translate3d(4%,1%,0) rotate(6deg) scale(1.06)}}
+:root[data-look=glas] .app,:root[data-look=glas] .mainwrap,:root[data-look=glas] #main,:root[data-look=glas] .top{background-color:transparent!important;background-image:none!important}
+
+/* Rahmen: Seitenleiste und Kopfleiste als Milchglas */
+:root[data-look=glas] .side{background:rgba(11,18,32,.40);backdrop-filter:var(--glas-blur);border-inline-end:1px solid rgba(255,255,255,.10)}
+:root[data-look=glas] .top{backdrop-filter:var(--glas-blur);border-bottom:1px solid rgba(255,255,255,.08)}
+:root[data-look=glas] .logo .lbl{font-size:18px;font-weight:500;letter-spacing:-.01em}
+:root[data-look=glas] .nav a{transition:background .35s var(--weich),opacity .35s var(--weich)}
+:root[data-look=glas] .nav a.on{background:rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+:root[data-look=glas] .nav .grp,:root[data-look=glas] .kpi>.l:first-child{letter-spacing:.14em;font-weight:500;color:rgba(255,255,255,.5)}
+:root[data-look=glas] .nav a .cnt{background:#FF5D5D;color:#fff}
+:root[data-look=glas] .bellcnt{background:#FF5D5D;border-color:transparent}
+
+/* Glaskarten und Bausteine */
+:root[data-look=glas] .card,:root[data-look=glas] .kpi,:root[data-look=glas] .pill,:root[data-look=glas] .btn,:root[data-look=glas] .bell,:root[data-look=glas] .search input,:root[data-look=glas] .banner,:root[data-look=glas] .themesw{
+  background:var(--glas);border:1px solid var(--glas-rand);backdrop-filter:var(--glas-blur);box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.16)}
+:root[data-look=glas] .card,:root[data-look=glas] .kpi{border-radius:26px;transition:transform .45s var(--weich),border-color .45s var(--weich),box-shadow .45s var(--weich)}
+:root[data-look=glas] .kpi:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.34);box-shadow:0 24px 60px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.22)}
+:root[data-look=glas] .btn,:root[data-look=glas] .pill{transition:background .3s var(--weich),transform .3s var(--weich),border-color .3s var(--weich)}
+:root[data-look=glas] .btn:hover{transform:translateY(-1px);border-color:rgba(255,255,255,.36)}
+:root[data-look=glas] .btn.pri,:root[data-look=glas] .pill.on,:root[data-look=glas] .themesw button.on{background:#F4F0E8;color:#1B2A44;border-color:#F4F0E8}
+/* Tabellen und lange Texte: weniger durchsichtig, damit alles gut lesbar bleibt */
+:root[data-look=glas] .card:has(table),:root[data-look=glas] .card:has(textarea),:root[data-look=glas] .card:has(.mlist){background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.02)),rgba(15,23,38,.66)}
+:root[data-look=glas] table.t th{color:rgba(255,255,255,.55);font-weight:500}
+:root[data-look=glas] table.t tr{transition:background .25s var(--weich)}
+:root[data-look=glas] table.t tr:hover td{background:rgba(255,255,255,.04)}
+:root[data-look=glas] .kpi .v{font-weight:200;font-size:34px;letter-spacing:-.01em}
+:root[data-look=glas] h1{font-weight:300;letter-spacing:-.01em}
+:root[data-look=glas] h2,:root[data-look=glas] .card h3{font-weight:600}
+:root[data-look=glas] input,:root[data-look=glas] select,:root[data-look=glas] textarea{background-color:rgba(255,255,255,.07);color:#fff;border-color:rgba(255,255,255,.18)}
+:root[data-look=glas] select option{background:#1B2A44;color:#fff}
+:root[data-look=glas] .badge{border:1px solid rgba(255,255,255,.10)}
+:root[data-look=glas] .badge.red{background:rgba(255,93,93,.20);color:#FF8A8A}
+
+/* Schwebende Fenster: fast deckend, damit nichts durchscheint */
+:root[data-look=glas] .modal,:root[data-look=glas] #mzPanel,:root[data-look=glas] #cmdPanel,:root[data-look=glas] .ohsbox{background:var(--glas-fest);border:1px solid var(--glas-rand);backdrop-filter:var(--glas-blur);box-shadow:0 30px 80px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.14)}
+:root[data-look=glas] .modal .card,:root[data-look=glas] #mzPanel .card{background:rgba(255,255,255,.05);backdrop-filter:none;box-shadow:none}
+:root[data-look=glas] .modal-bg{background:rgba(5,8,14,.55);backdrop-filter:blur(6px)}
+:root[data-look=glas] .modal{animation:glasAuf .42s var(--rein) both}
+
+/* Papier bleibt Papier */
+:root[data-look=glas] .letter,:root[data-look=glas] .report,:root[data-look=glas] #print-root{color:#1B2A44}
+
+/* Sanftes Erscheinen beim Seitenwechsel (nur einmal pro Seite, nicht bei jedem Speichern) */
+:root[data-look=glas].glas-rein #main .card,:root[data-look=glas].glas-rein #main .kpi{animation:glasRein .6s var(--rein) both}
+:root[data-look=glas].glas-rein #main .kpi:nth-child(2),:root[data-look=glas].glas-rein #main .card:nth-of-type(2){animation-delay:.04s}
+:root[data-look=glas].glas-rein #main .kpi:nth-child(3),:root[data-look=glas].glas-rein #main .card:nth-of-type(3){animation-delay:.08s}
+:root[data-look=glas].glas-rein #main .kpi:nth-child(4),:root[data-look=glas].glas-rein #main .card:nth-of-type(4){animation-delay:.12s}
+:root[data-look=glas].glas-rein #main .kpi:nth-child(n+5),:root[data-look=glas].glas-rein #main .card:nth-of-type(n+5){animation-delay:.16s}
+@keyframes glasRein{from{opacity:0;transform:translate3d(0,12px,0) scale(.985)}to{opacity:1;transform:none}}
+@keyframes glasAuf{from{opacity:0;transform:translate3d(0,10px,0) scale(.97)}to{opacity:1;transform:none}}
+/* Fehler wackeln kurz */
+:root[data-look=glas] .glas-wackeln{animation:glasWackeln .42s var(--weich)}
+@keyframes glasWackeln{20%{transform:translateX(-6px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
+
+/* Ohne Effekte oder wenn Windows „weniger Bewegung“ wünscht */
+:root[data-look=glas][data-glasfx=aus] *,:root[data-look=glas][data-glasfx=aus] *::before,:root[data-look=glas][data-glasfx=aus] *::after,:root[data-look=glas][data-glasfx=aus] body::before{animation:none!important;transition:none!important;backdrop-filter:none!important}
+@media (prefers-reduced-motion:reduce){:root[data-look=glas] *,:root[data-look=glas] body::before{animation:none!important}}
+@media print{:root[data-look=glas] body::before,:root[data-look=glas] body::after{display:none}}

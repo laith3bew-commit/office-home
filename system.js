@@ -5,7 +5,7 @@
    Das Programm selbst installiert nichts. */
 (function () {
   const AR = (window.OH_LANG || 'de') === 'ar';
-  const T = (de, ar) => AR ? (ar || de) : de;
+  const T = (de, ar, en) => window.ohTx ? window.ohTx(de, ar, en) : (AR ? (ar || de) : de);
   const OH = window.officeHome || {};
   const KEY = 'oh-sys-ignoriert';
   const progName = () => (window.ohFarben ? window.ohFarben.name() : 'Home Office');
@@ -43,7 +43,7 @@
     bg.innerHTML = `<div class="modal no-i18n" style="width:min(720px,96vw)"><h3>${icon('einstellungen')} ${T('Systemprüfung', 'فحص النظام')}</h3>
       <div style="padding:0 18px">
         <p style="margin-top:0">${f.length ? (wichtig.length
-          ? T(`Damit „${esc(progName())}“ einwandfrei läuft, fehlt auf diesem Computer noch etwas. Du kannst es selbst installieren oder Claude damit beauftragen.`, `مشان «${esc(progName())}» يشتغل بشكل ممتاز، في شي ناقص على هالكمبيوتر. فيك تثبّتو بنفسك أو تخلي Claude يثبّتلك ياه.`)
+          ? T(`Damit „${esc(progName())}“ einwandfrei läuft, fehlt auf diesem Computer noch etwas. Du kannst es selbst installieren oder Claude damit beauftragen.`, `مشان «${esc(progName())}» يشتغل بشكل ممتاز، في شي ناقص على هالكمبيوتر. فيك تثبّتو بنفسك أو تخلي Claude يثبّتلك ياه.`, `For “${esc(progName())}” to run smoothly, something is still missing on this computer. You can install it yourself or ask Claude to do it.`)
           : T('Alles Nötige ist da. Ein paar optionale Programme fehlen noch – sie machen die Arbeit bequemer.', 'كل الضروري موجود. في كم برنامج اختياري ناقص – بيسهّلو الشغل.'))
           : T('Alles ist da – das Programm kann voll arbeiten.', 'كل شي موجود – البرنامج جاهز يشتغل بكل طاقتو.')}</p>
         <div class="list">${sortiert.map(zeile).join('')}</div>

@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const AR = (window.OH_LANG || 'de') === 'ar';
-  const T = (de, ar) => AR ? (ar || de) : de;
+  const T = (de, ar, en) => window.ohTx ? window.ohTx(de, ar, en) : (AR ? (ar || de) : de);
   const OH = window.officeHome || {};
   const setup = () => { S.settings.setup = S.settings.setup || { fertig: false }; return S.settings.setup; };
   const offen = () => MODE === 'live' && !(S.settings.setup && S.settings.setup.fertig);
@@ -167,8 +167,8 @@
   let tour = -1;
   function hilfeHTML(route, imRundgang) {
     const h = HILFE[route]; if (!h) return '';
-    const punkte = AR ? h.ar : h.de;
-    return `<div class="card ohhilfe no-i18n" id="ohHilfe"><div class="ohhkopf">${icon('info')}<b>${esc(AR ? h.titelAr : h.titel)}</b>${imRundgang ? `<span class="small muted">${T('Rundgang', 'جولة')} ${tour + 1} / ${RUNDGANG.length}</span>` : ''}<span class="grow"></span>
+    const punkte = AR ? h.ar : h.de.map(x => T(x));
+    return `<div class="card ohhilfe no-i18n" id="ohHilfe"><div class="ohhkopf">${icon('info')}<b>${esc(AR ? h.titelAr : T(h.titel))}</b>${imRundgang ? `<span class="small muted">${T('Rundgang', 'جولة')} ${tour + 1} / ${RUNDGANG.length}</span>` : ''}<span class="grow"></span>
       <button class="btn sm ghost" data-hilfe="zu" title="${T('Schließen', 'إغلاق')}">${icon('schliessen')}</button></div>
       <ul>${punkte.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       <div class="acts">${imRundgang ? `<button class="btn sm" data-hilfe="ende">${T('Rundgang beenden', 'إنهاء الجولة')}</button>${tour > 0 ? `<button class="btn sm" data-hilfe="zurueck">${T('Zurück', 'رجوع')}</button>` : ''}<button class="btn sm pri" data-hilfe="weiter">${tour < RUNDGANG.length - 1 ? T('Weiter', 'التالي') : T('Fertig', 'تم')}</button>`
@@ -229,7 +229,7 @@
     const s = su.schritt || 'sprache';
     let html = '';
     if (s === 'sprache') html = rahmen(`<h2>Willkommen · أهلاً وسهلاً</h2><p>Bitte wähle die Sprache der Bedienung.<br>اختار لغة البرنامج.</p>
-      <div class="ohswahl">${knopf('lang:de', 'Deutsch', 'big')}${knopf('lang:ar', 'العربية', 'big')}</div>
+      <div class="ohswahl">${knopf('lang:de', 'Deutsch', 'big')}${knopf('lang:en', 'English', 'big')}${knopf('lang:ar', 'العربية', 'big')}</div>
       <p class="small muted">Briefe, Vorlagen und Berichte bleiben immer Deutsch (DIN 5008). · الرسائل والقوالب والتقارير بتضل دايماً بالألماني.</p>`);
     else if (s === 'willkommen') html = rahmen(`<h2>${T('Willkommen bei Home Office', 'أهلاً فيك بـ Home Office')}</h2>
       <p>${T('Home Office ist dein Familienbüro: Du erledigst hier den Papierkram für dich und deine Angehörigen.', 'Home Office هو مكتب العيلة تبعك: هون بتخلّص كل الأوراق إلك ولأهلك.')}</p>

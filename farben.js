@@ -99,7 +99,7 @@
 
   /* ---------- Auswahl-Baustein (Assistent + Einstellungen) ---------- */
   const AR = () => (window.OH_LANG || (function () { try { return localStorage.getItem('oh-lang'); } catch (e) { return 'de'; } })()) === 'ar';
-  const T = (de, ar) => AR() ? (ar || de) : de;
+  const T = (de, ar, en) => window.ohTx ? window.ohTx(de, ar, en) : (AR() ? (ar || de) : de);
   const e = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ROLLEN_TXT = () => [T('Hauptfarbe', 'اللون الأساسي'), T('Akzent', 'لون مميز'), T('Zweiter Akzent', 'لون مميز تاني'), T('Hintergrund', 'الخلفية')];
 
@@ -109,7 +109,7 @@
     return `<div class="ohfwahl no-i18n" data-ohf>
       <div class="fld"><label>${T('Name des Programms', 'اسم البرنامج')}</label><input data-ohf-name maxlength="40" value="${e(c.name || STANDARD.name)}" placeholder="Home Office" autocomplete="off"></div>
       <div class="small muted" style="margin:10px 0 6px">${T('Fertige Farbwelten – oder unten eigene Farben wählen bzw. Farbcodes eintippen (z. B. #1B2A44):', 'ألوان جاهزة – أو اختار ألوانك تحت أو اكتب كود اللون (مثلاً ‎#1B2A44):')}</div>
-      <div class="ohfpal">${PALETTEN.map((p, i) => `<button type="button" class="ohfp" data-ohf-pal="${i}" title="${e(AR() ? p.ar : p.n)}">${p.f.map(x => `<i style="background:${x}"></i>`).join('')}<span>${e(AR() ? p.ar : p.n)}</span></button>`).join('')}</div>
+      <div class="ohfpal">${PALETTEN.map((p, i) => `<button type="button" class="ohfp" data-ohf-pal="${i}" title="${e(AR() ? p.ar : T(p.n))}">${p.f.map(x => `<i style="background:${x}"></i>`).join('')}<span>${e(AR() ? p.ar : p.n)}</span></button>`).join('')}</div>
       <div class="ohffarben">${f.map((x, i) => `<div class="ohff"><label>${i + 1}. ${ROLLEN_TXT()[i]}</label><div class="ohffz"><input type="color" data-ohf-c="${i}" value="${x.toLowerCase()}"><input data-ohf-h="${i}" value="${x}" maxlength="7" spellcheck="false" class="mono"></div></div>`).join('')}</div>
       <div class="small muted" style="margin-top:6px">${T('Die Reihenfolge ist egal: Das Programm nimmt automatisch die dunkelste Farbe für Seitenleiste und Schrift und die hellste für den Hintergrund – und passt sie an, damit alles gut lesbar bleibt. Briefe bleiben immer auf weißem Papier.', 'الترتيب مش مهم: البرنامج لحالو بياخد اللون الأغمق للشريط الجانبي والكتابة والأفتح للخلفية – وبيعدّلهن شوي مشان كل شي ينقرا منيح. الرسائل بتضل دايماً على ورق أبيض.')}</div>
       <div class="ohfvor" data-ohf-vor></div>

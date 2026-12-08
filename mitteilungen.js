@@ -5,6 +5,9 @@
 (function () {
   /* ---------- Neuigkeiten je Version (neueste zuerst) ---------- */
   const NEU = [
+    { v: '2.19.0', datum: '2026-12-08', de: ['Neues Erscheinungsbild „Glas“: Milchglas-Flächen über einem ruhig wandernden Farbverlauf, weiche Übergänge beim Seitenwechsel. Unter Einstellungen → Darstellung umschaltbar auf „Klassisch“; Unschärfe und Bewegung lassen sich dort auch ausschalten.', 'Englisch als dritte Sprache: Unter Einstellungen → Darstellung → Sprache „English“ wählen. Briefe, Vorlagen und Berichte bleiben deutsch.', 'Neue Schrift Readex Pro im Glas-Design.'],
+      ar: ['شكل جديد «زجاج»: مساحات زجاجية فوق خلفية ألوان بتتحرك بهدوء، وانتقالات ناعمة بين الصفحات. من الإعدادات ← المظهر فيك ترجع لـ«كلاسيكي»، وكمان تطفي التمويه والحركة.', 'الإنجليزي صار لغة ثالثة: من الإعدادات ← المظهر ← اللغة اختار «English». الرسائل والقوالب والتقارير بتضل بالألماني.', 'خط جديد Readex Pro بالتصميم الزجاجي.'],
+      en: ['New “Glass” look: frosted-glass panels over a slowly drifting colour gradient, with soft transitions between pages. Switch back to “Classic” under Settings → Appearance; blur and motion can be turned off there too.', 'English is now available as a third language: choose “English” under Settings → Appearance → Language. Letters, templates and reports stay in German.', 'New typeface Readex Pro in the glass design.'] },
     { v: '2.18.1', datum: '2026-12-07', de: ['Kopfleiste: Hilfe-Knopf „?“ und Glocke sind gleich groß, das Fragezeichen steht mittig.', 'Büro: Das Einstellungsmenü öffnet sich direkt unter seinem Knopf (auf Arabisch links), ist breiter und gut lesbar – Beschriftung oben, Auswahl darunter.'],
       ar: ['الشريط العلوي: زر المساعدة «؟» والجرس صاروا بنفس الحجم، وعلامة الاستفهام بالنص.', 'المكتب: قائمة الإعدادات بتفتح تحت زرها مباشرة (عالشمال بالعربي)، صارت أعرض وأوضح – العنوان فوق والاختيار تحته.'] },
     { v: '2.18.0', datum: '2026-12-06', de: ['Beta-Schlüssel (beginnen mit „HO2-“): Das Programm läuft damit bis zu einem festen Datum im Live-Modus. Unter Einstellungen → Allgemein → Aktivierung steht „Beta bis …“.', '7 Tage vor dem Ende erinnert dich die Glocke. Danach läuft wieder der Demo-Modus – deine Daten bleiben gespeichert und sind mit einem neuen Schlüssel sofort wieder da.'], ar: ['مفاتيح البيتا (بتبلّش بـ «HO2-»): البرنامج بيشتغل فيها بالوضع الحقيقي (Live) لحد تاريخ معيّن. بالإعدادات ← عام ← التفعيل مكتوب «بيتا لحد …».', 'قبل النهاية بـ 7 أيام الجرس بيذكّرك. بعدها بيرجع الوضع التجريبي (Demo)، وبياناتك بتضل محفوظة وبترجع فوراً مع مفتاح جديد.'] },
@@ -215,10 +218,10 @@
     if (!eintr.length) return;
     if (typeof closeModal === 'function') closeModal();
     const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'modal';
-    const ar = AR();
-    bg.innerHTML = `<div class="modal neuwin"><div class="neuhero"><span class="neulogo">${icon('update')}</span><div><div class="small muted">${erst ? (ar ? 'أهلاً فيك – هاي النسخة المثبتة' : 'Willkommen – installierte Version') : (ar ? 'تم التحديث' : 'Update installiert')}</div><h3>${ar ? 'الجديد بالنسخة ' : 'Neu in Version '}${esc(cur)}</h3></div></div>
-      <div class="neulist">${eintr.map(n => `<div class="neuv"><div class="neuvh"><b>${esc(n.v)}</b><span class="small muted">${fmtDate(n.datum)}</span></div><ul>${(ar ? n.ar : n.de).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>`).join('')}</div>
-      <div class="acts"><span class="sp"></span><button class="btn pri" data-neu="ok">${ar ? 'تمام' : 'Alles klar'}</button></div></div>`;
+    const ar = AR(), en = !ar && window.OH_LANG === 'en';
+    bg.innerHTML = `<div class="modal neuwin no-i18n"><div class="neuhero"><span class="neulogo">${icon('update')}</span><div><div class="small muted">${erst ? (ar ? 'أهلاً فيك – هاي النسخة المثبتة' : en ? 'Welcome – installed version' : 'Willkommen – installierte Version') : (ar ? 'تم التحديث' : en ? 'Update installed' : 'Update installiert')}</div><h3>${ar ? 'الجديد بالنسخة ' : en ? 'New in version ' : 'Neu in Version '}${esc(cur)}</h3></div></div>
+      <div class="neulist">${eintr.map(n => `<div class="neuv"><div class="neuvh"><b>${esc(n.v)}</b><span class="small muted">${fmtDate(n.datum)}</span></div><ul>${(ar ? n.ar : en ? (n.en || n.de) : n.de).map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>`).join('')}</div>
+      <div class="acts"><span class="sp"></span><button class="btn pri" data-neu="ok">${ar ? 'تمام' : en ? 'Got it' : 'Alles klar'}</button></div></div>`;
     document.body.appendChild(bg);
     // Einrichtungs-Assistent so lange ausblenden – er erscheint wieder, sobald dieses Fenster zu ist (einrichtung.js pruefen)
     const asst = document.getElementById('ohSetup'); if (asst && asst.style.display !== 'none') { asst.style.display = 'none'; document.body.classList.remove('ohsetup-an'); }
@@ -229,10 +232,10 @@
   function sprachFenster() {
     if (typeof closeModal === 'function') closeModal();
     const bg = document.createElement('div'); bg.className = 'modal-bg no-i18n'; bg.id = 'modal';
-    bg.innerHTML = `<div class="modal neuwin no-i18n" style="width:min(460px,94vw);text-align:center"><h3>Willkommen · أهلاً وسهلاً</h3>
-      <p>Bitte wähle die Sprache der Bedienung.<br>اختار لغة البرنامج.</p>
-      <div style="display:flex;gap:12px;justify-content:center;margin:16px 0"><button class="btn pri" data-sprache="de">Deutsch</button><button class="btn pri" data-sprache="ar">العربية</button></div>
-      <p class="small muted">Briefe, Vorlagen und Berichte bleiben immer Deutsch (DIN 5008). · الرسائل والقوالب والتقارير بتضل دايماً بالألماني.</p></div>`;
+    bg.innerHTML = `<div class="modal neuwin no-i18n" style="width:min(460px,94vw);text-align:center"><h3>Willkommen · Welcome · أهلاً وسهلاً</h3>
+      <p>Bitte wähle die Sprache der Bedienung.<br>Please choose the interface language.<br>اختار لغة البرنامج.</p>
+      <div style="display:flex;gap:12px;justify-content:center;margin:16px 0"><button class="btn pri" data-sprache="de">Deutsch</button><button class="btn pri" data-sprache="en">English</button><button class="btn pri" data-sprache="ar">العربية</button></div>
+      <p class="small muted">Briefe, Vorlagen und Berichte bleiben immer Deutsch (DIN 5008). · Letters, templates and reports always stay in German. · الرسائل والقوالب والتقارير بتضل دايماً بالألماني.</p></div>`;
     document.body.appendChild(bg);
     bg.addEventListener('click', e => { const b = e.target.closest('[data-sprache]'); if (!b) return;
       try { localStorage.setItem('oh-lang-gewaehlt', '1'); } catch (e2) {}

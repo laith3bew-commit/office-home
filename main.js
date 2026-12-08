@@ -27,19 +27,21 @@ function applyAutostart() {
   const p = bgPrefs();
   app.setLoginItemSettings({ openAtLogin: !!(p.tray && p.autostart), args: ['--hidden'] });
 }
-// Sprache der Oberfläche (de/ar) – für Symbol neben der Uhr und Windows-Meldungen
+// Sprache der Oberfläche (de/ar/en) – für Symbol neben der Uhr und Windows-Meldungen
 const AR = () => prefsRead().lang === 'ar';
+const EN = () => prefsRead().lang === 'en';
 // Sichtbarer Programmname (eigener Name aus dem Assistenten, Standard „Home Office“)
 const NAME = () => { const n = String(prefsRead().appName || '').trim(); return n || 'Home Office'; };
 function trayMenu() {
   if (!tray) return;
   const a = AR(), n = NAME();
-  tray.setToolTip(a ? n + ' – التذكيرات تعمل' : n + ' – Erinnerungen aktiv');
+  const e = EN();
+  tray.setToolTip(a ? n + ' – التذكيرات تعمل' : e ? n + ' – reminders active' : n + ' – Erinnerungen aktiv');
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: a ? 'فتح ' + n : n + ' öffnen', click: showWin },
-    { label: a ? 'التقويم' : 'Kalender', click: () => { showWin(); win.webContents.send('oh:openCal', ''); } },
+    { label: a ? 'فتح ' + n : e ? 'Open ' + n : n + ' öffnen', click: showWin },
+    { label: a ? 'التقويم' : e ? 'Calendar' : 'Kalender', click: () => { showWin(); win.webContents.send('oh:openCal', ''); } },
     { type: 'separator' },
-    { label: a ? 'إنهاء (لا مزيد من التذكيرات)' : 'Beenden (keine Erinnerungen mehr)', click: () => { quitting = true; app.quit(); } }
+    { label: a ? 'إنهاء (لا مزيد من التذكيرات)' : e ? 'Quit (no more reminders)' : 'Beenden (keine Erinnerungen mehr)', click: () => { quitting = true; app.quit(); } }
   ]));
 }
 function makeTray() {
@@ -52,7 +54,7 @@ function makeTray() {
 ipcMain.handle('oh:setAppName', (e, n) => { n = String(n || '').trim().slice(0, 40); const p = prefsRead(); if ((p.appName || '') !== n) { p.appName = n; prefsWrite(p); trayMenu(); } return true; });
 require('./lizenz-main.js')({ ipcMain, prefsRead, prefsWrite });
 require('./system-main.js')({ ipcMain });
-ipcMain.handle('oh:setLang', (e, l) => { const p = prefsRead(); if (p.lang !== l) { p.lang = l === 'ar' ? 'ar' : 'de'; prefsWrite(p); trayMenu(); } return true; });
+ipcMain.handle('oh:setLang', (e, l) => { const p = prefsRead(); if (p.lang !== l) { p.lang = ['ar', 'en'].includes(l) ? l : 'de'; prefsWrite(p); trayMenu(); } return true; });
 ipcMain.handle('oh:bgGet', () => Object.assign(bgPrefs(), { packaged: app.isPackaged }));
 ipcMain.handle('oh:bgSet', (e, v) => {
   const p = prefsRead(); if (typeof v.tray === 'boolean') p.tray = v.tray; if (typeof v.autostart === 'boolean') p.autostart = v.autostart;
@@ -86,6 +88,7 @@ function createWindow() {
     const p = prefsRead();
     if (!p.trayHintShown && Notification.isSupported()) {
       new Notification(AR() ? { title: NAME() + ' يعمل في الخلفية', body: 'التذكيرات ستستمر. الفتح أو الإنهاء من الرمز بجانب الساعة.' }
+        : EN() ? { title: NAME() + ' keeps running', body: 'Reminders will keep coming. Open or quit via the icon next to the clock.' }
         : { title: NAME() + ' läuft weiter', body: 'Erinnerungen kommen weiterhin. Öffnen oder beenden über das Symbol neben der Uhr.' }).show();
       p.trayHintShown = true; prefsWrite(p);
     }

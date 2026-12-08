@@ -1,7 +1,7 @@
 {
   "name": "office-home",
   "productName": "Office Home",
-  "version": "2.18.1",
+  "version": "2.19.0",
   "description": "Home Office – Familienbüro für Bevollmächtigte (offline)",
   "author": "Leon",
   "private": true,
@@ -44,6 +44,9 @@
       "buero.html",
       "team.html",
       "i18n.js",
+      "i18n-en.js",
+      "glas.css",
+      "glas.js",
       "buero-preload.js",
       "lib/**/*",
       "build/icon.png",

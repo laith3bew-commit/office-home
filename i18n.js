@@ -276,6 +276,16 @@ const R = [
   [/^Rückfrage geklärt: (.+)$/, (m, a) => 'تم توضيح السؤال: ' + T(a)], [/^Version (\S+) verfügbar\.?$/, (m, a) => 'النسخة ' + a + ' متوفرة.'], [/^Neue Version (\S+) verfügbar$/, (m, a) => 'نسخة جديدة ' + a + ' متوفرة'],
   [/^Ordner von (.+)$/, (m, a) => 'مجلد ' + T(a)], [/^Überschneidet sich mit (.+) – bitte für jede Person einen eigenen Ordner wählen\.$/, (m, a) => 'يتداخل مع ' + a + ' – اختر مجلداً خاصاً لكل شخص.']
 ];
+/* 2.19: Erscheinungsbild Glas / Klassisch */
+Object.assign(W, {
+  "Aufgabe probieren": "جرّب مهمة", "Büro-Team": "فريق المكتب", "Büro öffnen →": "افتح المكتب ←", "arbeiten gerade": "عم يشتغلوا هلق", "außer Dienst": "خارج الدوام",
+  "Erscheinungsbild": "المظهر",
+  "Glas": "زجاجي",
+  "Effekte": "المؤثرات",
+  "Glas = durchscheinende Karten mit sanfter Bewegung. Klassisch = das bisherige Aussehen. Daten und Aufbau bleiben gleich.": "زجاجي = بطاقات شفافة مع حركة ناعمة. كلاسيكي = الشكل القديم. البيانات والترتيب بيضلّوا متل ما هنن.",
+  "Unschärfe und Bewegung": "التغبيش والحركة",
+  "Auf langsamen Computern ausschalten.": "طفّيه عالأجهزة البطيئة.",
+});
 /* ---------- Büro (3D): Rollen, Status, Sprechblasen – Namen bleiben deutsch ---------- */
 Object.assign(W, {
   'Sekretariat': 'السكرتارية', 'Terminmanager': 'مدير المواعيد', 'Finanzexpertin': 'خبيرة المالية', 'Statistik & Überblick': 'الإحصائيات والمتابعة', 'Schreibbüro': 'مكتب الكتابة', 'Archiv': 'الأرشيف', 'Büroleitung': 'إدارة المكتب',
@@ -343,17 +353,21 @@ R.unshift(
 function zeit(a) { return a.split(' + ').map(x => ({ '1 Woche': 'أسبوع', '1 Tag': 'يوم', '1 Stunde': 'ساعة' }[x] || x)).join(' + '); }
 
 /* ---------- Übersetzen ---------- */
+/* Englisch (2.19.0): eigenes Wörterbuch und eigene Muster aus i18n-en.js, gleiche Maschine */
+const EN = LANG === 'en' && window.OH_EN ? window.OH_EN : null;
+const DW = EN ? EN.W : W;
+let DR = R;
 const CACHE = new Map();
 function T(s) {
-  if (LANG !== 'ar' || s == null) return s;
+  if ((LANG !== 'ar' && !EN) || s == null) return s;
   const roh = String(s), t = roh.replace(/\s+/g, ' ').trim();
   if (!t || !/[A-Za-zÄÖÜäöüß]/.test(t)) return roh;
   if (CACHE.has(t)) { const c = CACHE.get(t); return c === null ? roh : roh.replace(roh.trim(), c); }
   let out = null;
-  if (W[t] !== undefined) out = W[t];
-  if (out === null && W[t.replace(/ \*$/, '')] !== undefined) out = W[t.replace(/ \*$/, '')] + ' *';
-  if (out === null) for (const [re, f] of R) { const m = t.match(re); if (m) { const r = f(...m); if (r) { out = r; break; } } }
-  if (out === null && DATUM_RE.test(t)) out = t.replace(/(\d{1,2})\. /, '$1 ').replace(MON_RE, x => MON[x]);
+  if (DW[t] !== undefined) out = DW[t];
+  if (out === null && DW[t.replace(/ \*$/, '')] !== undefined) out = DW[t.replace(/ \*$/, '')] + ' *';
+  if (out === null) for (const [re, f] of DR) { const m = t.match(re); if (m) { const r = f(...m); if (r) { out = r; break; } } }
+  if (out === null && DATUM_RE.test(t)) out = EN ? t.replace(MON_RE, x => EN.MON[x]) : t.replace(/(\d{1,2})\. /, '$1 ').replace(MON_RE, x => MON[x]);
   MON_RE.lastIndex = 0;
   if (out === null) out = teile(t);
   CACHE.set(t, out);
@@ -365,11 +379,14 @@ function teile(t) {
     if (!t.includes(sep)) continue;
     const p = t.split(sep); let geaendert = false;
     const q = p.map(x => { const y = T(x); if (y !== x) geaendert = true; return y; });
-    if (geaendert) return q.join(sep === ' → ' ? ' ← ' : sep);
+    if (geaendert) return q.join(sep === ' → ' && !EN ? ' ← ' : sep);
   }
   return null;
 }
+if (EN) DR = EN.regeln(T, DW);
 window.ohT = T;
+/* Zweisprachige Texte aus den Modulen (T(de, ar)): auf Arabisch ar, auf Englisch en oder das Wörterbuch, sonst Deutsch */
+window.ohTx = (de, ar, en) => LANG === 'ar' ? (ar || de) : EN ? (en !== undefined ? en : (EN.W[de] !== undefined ? EN.W[de] : de)) : de;
 
 /* ---------- Anwenden auf die Oberfläche ---------- */
 const SKIP = '.letter,.report,#print-root,.dstile .pv,script,style,textarea,[contenteditable],#bueroFrame,.no-i18n';
@@ -392,9 +409,9 @@ window.addEventListener('storage', e => { if (e.key === 'oh-lang') location.relo
 const SCHRIFT = [400, 500, 600, 700].map(w => "@font-face{font-family:'IBM Plex Sans Arabic';src:url('fonts/ibm-plex-sans-arabic-arabic-" + w + "-normal.woff2') format('woff2');font-weight:" + w + ";font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+200C-200E,U+FB50-FDFF,U+FE70-FEFC}").join('')
   + "html[dir=rtl] body,html[dir=rtl] button,html[dir=rtl] select,html[dir=rtl] input{font-family:'Manrope','IBM Plex Sans Arabic','Segoe UI',system-ui,sans-serif}";
 function starten() {
-  if (LANG !== 'ar') return;
-  const st = document.createElement('style'); st.textContent = SCHRIFT; document.head.appendChild(st);
-  document.documentElement.dir = 'rtl'; // lang bleibt de: Datumsfelder zeigen so 0123 document.body.classList.add('rtl');
+  if (LANG !== 'ar' && !EN) return;
+  if (!EN) { const st = document.createElement('style'); st.textContent = SCHRIFT; document.head.appendChild(st);
+  document.documentElement.dir = 'rtl'; } // lang bleibt de: Datumsfelder zeigen so 0123 document.body.classList.add('rtl');
   knoten(document.body);
   new MutationObserver(ms => { for (const m of ms) { if (m.type === 'characterData') knoten(m.target); else m.addedNodes.forEach(knoten); if (m.type === 'attributes' && m.target.nodeType === 1) knoten(m.target); } })
     .observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title'] });
