@@ -590,6 +590,7 @@ function aufgabeFertig(m) {
     else gibAufgabe(w.an, { text: w.text, dauer: w.dauer || zufall(5, 9), weiter: w.weiter, fertig: w.fertig });
   }, i * 900));
   if (!(a.weiter || []).some(w => w.traegt)) starteNaechste(m);
+  else m.aktuell = null;                     // erledigt – nicht noch einmal abschließen oder neu einreihen
 }
 /* Akte persönlich zum Kollegen bringen */
 function bringe(m, ziel, w) {
@@ -643,6 +644,7 @@ function demoSchritt() {
 /* Sekretariat holt die Post am Briefkasten */
 const postStapel = [];
 function holePost(aufgabe) {
+  if (!aufgabe) return;                      // Stapel war schon leer (z. B. Zeitgeber nach der Besprechung)
   const m = L_("sekretariat"); kastenUmschlag.visible = true;
   if (meeting || m.auftrag || m.status === "wartet" || m.status === "arbeitet") { postStapel.push(aufgabe); return; }
   m.auftrag = { text: "holt die Post", phase: "hin", post: aufgabe }; m.status = "arbeitet"; m.eilig = true; routeNach(m, BRIEFKASTEN_ORT);
@@ -653,8 +655,11 @@ let meeting = null;
 function morgenbesprechung(zusammenfassung) {
   const jetzt = performance.now() / 1000;
   meeting = { bis: jetzt + 26, start: jetzt, text: zusammenfassung };
-  leute.forEach((m, i) => { loesePartner(m); if (m.auftrag && m.auftrag.post) postStapel.unshift(m.auftrag.post); if (m.auftrag && m.auftrag.w) m.aufgaben.unshift(Object.assign({}, m.auftrag.w));
-    if (m.aktuell && m.status === "arbeitet") m.aufgaben.unshift(m.aktuell);
+  leute.forEach((m, i) => { loesePartner(m); if (m.auftrag && m.auftrag.post) postStapel.unshift(m.auftrag.post);
+    /* Akte unterwegs: die Aufgabe geht direkt an den Empfänger (nicht in die Liste des Trägers) */
+    if (m.auftrag && m.auftrag.w) { const w = m.auftrag.w; gibAufgabe(w.an, { text: w.text, dauer: w.dauer || zufall(5, 9), fertig: w.fertig, weiter: w.weiter }); }
+    /* nur eine Aufgabe, an der gerade am Platz gearbeitet wird, kommt zurück in die Liste */
+    if (m.aktuell && m.status === "arbeitet" && !m.auftrag) m.aufgaben.unshift(m.aktuell);
     m.auftrag = null; m.aktuell = null; m.status = "frei"; m.fertigUm = null; m.gespraech = null; m.akt = "meeting"; m.eilig = false; routeNach(m, MEET_ORTE[i]); });
   log(L_("leitung"), "Morgenbesprechung beginnt");
 }
@@ -820,8 +825,10 @@ function angekommen(m, sek) {
   const a = m.auftrag; if (!a) return;
   if (a.post) { kastenUmschlag.visible = false; ton("post"); a.text = "bringt die Post zum Platz"; a.traegt = true; const post = a.post; m.auftrag = null; m.status = "frei";
     m.aufgaben.unshift(post); starteNaechste(m); m.akteDabei = true; return; }
+  if (!a.w) { m.auftrag = null; m.status = "frei"; return; }   // Auftrag ohne Akte: nichts zu übergeben
   if (a.phase === "hin") { a.phase = "uebergabe"; a.bis = sek + 1.6; a.text = "übergibt die Akte"; sag(m, "Hier, für dich!", 2.5);
-    setTimeout(() => { const w = a.w; m.auftrag = null; gibAufgabe(w.an, { text: w.text, dauer: w.dauer || zufall(5, 9), fertig: w.fertig, weiter: w.weiter }); zumPlatz(m, false); if (m.aufgaben.length) starteNaechste(m); else { m.status = "bereit"; m.aktuell = null; m.bis = sek + 8; } }, 1600); }
+    setTimeout(() => { if (m.auftrag !== a || meeting) return;   // Besprechung hat die Übergabe schon übernommen
+      const w = a.w; m.auftrag = null; gibAufgabe(w.an, { text: w.text, dauer: w.dauer || zufall(5, 9), fertig: w.fertig, weiter: w.weiter }); zumPlatz(m, false); if (m.aufgaben.length) starteNaechste(m); else { m.status = "bereit"; m.aktuell = null; m.bis = sek + 8; } }, 1600); }
 }
 function schleife(jetzt) {
   requestAnimationFrame(schleife);
