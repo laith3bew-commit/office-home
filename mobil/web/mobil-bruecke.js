@@ -1,0 +1,207 @@
+/* Home Office für Android – Brücke (Phase 2)
+   Bildet auf dem Handy/Tablet `window.officeHome` nach (wie preload.js am Computer), damit dieselbe Oberfläche läuft.
+   Wird von mobil/vorbereiten.js früh im <head> eingesetzt – nur in der App, nie im Desktop-Programm.
+   - Kopplung: QR-Code vom Computer (homeoffice:http://IP:Port/k?t=…#<Einmal-Schlüssel>) → Paket (Lizenz, Sync-Schlüssel, Google …),
+     verschlüsselt mit dem Einmal-Schlüssel. Gespeichert in der IndexedDB „oh-mobil“ (privater App-Speicher von Android).
+   - Synchronisation: gleiches Format wie sync-main.js („OHS1“ + Schlüssel-ID + IV + Tag + AES-256-GCM(gzip)), Google Drive appDataFolder.
+   - Ohne Kopplung ist die Lizenz nicht aktiv → mobil.js zeigt nur den Kopplungsbildschirm.
+   Tests ohne Handy: localStorage „oh-mobil-test“ = URL einer Drive-Attrappe (Token „test“). */
+(() => {
+  const nativ = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const TEST = nativ ? '' : (localStorage.getItem('oh-mobil-test') || ''); // nur außerhalb der App (Tests im Browser/Electron)
+  if (!nativ && !TEST) return;
+  document.documentElement.classList.add('mobil');
+  const VERSION = window.OH_MOBIL_VERSION || '0.0.0';
+  const API = TEST || 'https://www.googleapis.com';
+  const PUBLIC_KEY_B64 = (TEST && localStorage.getItem('oh-mobil-test-pk')) || 'MCowBQYDK2VwAyEAwRF6jpiWDILNuYIq+WU4GVW1tcU2/F6KKq5txZ07eHA=';
+  const enc = new TextEncoder(), dec = new TextDecoder();
+
+  /* ---------- eigener Speicher (getrennt von den Programmdaten) ---------- */
+  let dbP = null;
+  const db = () => dbP || (dbP = new Promise((res, rej) => { const r = indexedDB.open('oh-mobil', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const kv = {
+    get: async k => { const d = await db(); return new Promise((res, rej) => { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+    set: async (k, v) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); },
+    del: async k => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
+  };
+  let P = null; // Kopplungspaket
+  const bereit = kv.get('kopplung').then(p => { P = p || null; return P; }).catch(() => null);
+
+  /* ---------- Hilfen ---------- */
+  const b64 = { zu: u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); },
+    von: s => { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; } };
+  const verbinde = (...t) => { const n = t.reduce((a, x) => a + x.length, 0), u = new Uint8Array(n); let o = 0; for (const x of t) { u.set(x, o); o += x.length; } return u; };
+  const gleich = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const strom = async (u8, s) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(s)).arrayBuffer());
+  const fehler = e => ({ ok: false, message: String((e && e.message) || e), fremd: !!(e && e.fremd) });
+  const heute = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+
+  /* ---------- Verschlüsselung (kompatibel zu sync-main.js) ---------- */
+  const MAGIC = enc.encode('OHS1');
+  let schl = null; // {raw, id, key}
+  async function schluessel() {
+    if (!P || !P.syncKey) throw new Error('Nicht gekoppelt.');
+    if (schl && schl.b64 === P.syncKey) return schl;
+    const raw = b64.von(P.syncKey);
+    const id = new Uint8Array(await crypto.subtle.digest('SHA-256', verbinde(enc.encode('oh-sync|'), raw))).subarray(0, 8);
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    return (schl = { b64: P.syncKey, id, key });
+  }
+  async function verpacken(u8) {
+    const k = await schluessel(), iv = crypto.getRandomValues(new Uint8Array(12));
+    const ctTag = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k.key, await strom(u8, new CompressionStream('gzip'))));
+    return verbinde(MAGIC, k.id, iv, ctTag.subarray(ctTag.length - 16), ctTag.subarray(0, ctTag.length - 16));
+  }
+  async function auspacken(u8) {
+    const k = await schluessel();
+    if (u8.length < 40 || !gleich(u8.subarray(0, 4), MAGIC)) throw new Error('Unbekanntes Format.');
+    if (!gleich(u8.subarray(4, 12), k.id)) throw Object.assign(new Error('Die Daten auf Google Drive gehören zu einem anderen Sync-Schlüssel.'), { fremd: true });
+    const klar = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.subarray(12, 24) }, k.key, verbinde(u8.subarray(40), u8.subarray(24, 40)));
+    return strom(new Uint8Array(klar), new DecompressionStream('gzip'));
+  }
+
+  /* ---------- Google: Zugangsschlüssel über das Refresh-Token vom Computer ---------- */
+  let tok = { wert: '', bis: 0 };
+  async function token() {
+    if (TEST) return 'test';
+    if (tok.wert && Date.now() < tok.bis - 60000) return tok.wert;
+    const g = (P && P.google) || {}; if (!g.refresh) throw new Error('Google ist am Computer nicht verbunden.');
+    const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: g.id, client_secret: g.secret || '', refresh_token: g.refresh, grant_type: 'refresh_token' }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.access_token) throw new Error(j.error === 'invalid_grant' ? 'Die Google-Verbindung ist abgelaufen. Bitte am Computer Google neu verbinden und das Gerät neu koppeln.' : 'Google-Anmeldung fehlgeschlagen.');
+    tok = { wert: j.access_token, bis: Date.now() + (j.expires_in || 3600) * 1000 };
+    return tok.wert;
+  }
+  async function df(pfad, opt = {}) {
+    const r = await fetch(API + pfad, Object.assign({}, opt, { headers: Object.assign({ authorization: 'Bearer ' + await token() }, opt.headers || {}) }));
+    if (opt.roh && r.ok) return new Uint8Array(await r.arrayBuffer());
+    if (r.status === 204) return {};
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((j.error && j.error.message) || ('Google-Drive-Fehler ' + r.status));
+    return j;
+  }
+  const FELDER = 'files(id,name,modifiedTime,version,size)';
+  async function liste() {
+    const out = []; let t = '';
+    for (let i = 0; i < 50; i++) {
+      const q = new URLSearchParams({ spaces: 'appDataFolder', fields: 'nextPageToken,' + FELDER, pageSize: '1000' }); if (t) q.set('pageToken', t);
+      const j = await df('/drive/v3/files?' + q); out.push(...(j.files || [])); t = j.nextPageToken || ''; if (!t) break;
+    }
+    return out;
+  }
+  const finde = async name => ((await df('/drive/v3/files?' + new URLSearchParams({ spaces: 'appDataFolder', q: `name='${name}' and trashed=false`, fields: FELDER }))).files || [])[0] || null;
+  const laden = id => df('/drive/v3/files/' + encodeURIComponent(id) + '?alt=media', { roh: true });
+  async function schreiben(name, u8, id) {
+    if (id) return df('/upload/drive/v3/files/' + encodeURIComponent(id) + '?uploadType=media&fields=id,version,modifiedTime', { method: 'PATCH', headers: { 'content-type': 'application/octet-stream' }, body: u8 });
+    const g = 'oh' + Math.random().toString(16).slice(2) + Date.now().toString(16);
+    const body = new Blob([`--${g}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: ['appDataFolder'] })}\r\n--${g}\r\ncontent-type: application/octet-stream\r\n\r\n`, u8, `\r\n--${g}--`]);
+    return df('/upload/drive/v3/files?uploadType=multipart&fields=id,version,modifiedTime', { method: 'POST', headers: { 'content-type': 'multipart/related; boundary=' + g }, body });
+  }
+  async function geraeteLesen() { const f = await finde('geraete.enc'); if (!f) return { f: null, liste: [] }; return { f, liste: JSON.parse(dec.decode(await auspacken(await laden(f.id)))).liste || [] }; }
+
+  /* ---------- Lizenz: Schlüssel des gekoppelten Computers ---------- */
+  async function signaturOk(beta, payload, sig) {
+    try {
+      const pk = await crypto.subtle.importKey('spki', b64.von(PUBLIC_KEY_B64), { name: 'Ed25519' }, false, ['verify']);
+      return await crypto.subtle.verify({ name: 'Ed25519' }, pk, sig, beta ? verbinde(enc.encode('HO2|'), payload) : payload);
+    } catch (e) { return null; } // ältere WebView ohne Ed25519 → nicht prüfbar (die Kopplung selbst war verschlüsselt)
+  }
+  async function lizenzStatus() {
+    await bereit;
+    if (!P) return { aktiv: false, geraet: null, fehler: 'Dieses Gerät ist noch nicht mit dem Computer gekoppelt.' };
+    const m = /^HO([12])-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(String(P.lizenz || '').replace(/\s+/g, ''));
+    if (!m) return { aktiv: false, geraet: P.pc, fehler: 'Der Computer ist nicht aktiviert.' };
+    const beta = m[1] === '2', payload = b64.von(m[2]);
+    if ((await signaturOk(beta, payload, b64.von(m[3]))) === false) return { aktiv: false, geraet: P.pc, fehler: 'Der Aktivierungsschlüssel ist ungültig.' };
+    let p; try { p = JSON.parse(dec.decode(payload)); } catch (e) { return { aktiv: false, geraet: P.pc, fehler: 'Der Aktivierungsschlüssel ist ungültig.' }; }
+    if (p.g !== P.pc) return { aktiv: false, geraet: P.pc, fehler: 'Der Aktivierungsschlüssel gehört zu einem anderen Computer.' };
+    if (!beta) return { aktiv: true, geraet: P.pc, kunde: p.k || '', datum: p.d || '', mobil: true };
+    // Uhrschutz wie am Computer: nie vor dem spätesten gesehenen Tag prüfen
+    const z = (await kv.get('lizenzZuletzt')) || '', t = heute() > z ? heute() : z; if (t !== z) kv.set('lizenzZuletzt', t);
+    const rest = Math.round((Date.parse(p.b) - Date.parse(t)) / 864e5);
+    const r = { geraet: P.pc, kunde: p.k || '', datum: p.d || '', beta: true, bis: p.b, rest: Math.max(0, rest), mobil: true };
+    return rest < 0 ? Object.assign(r, { aktiv: false, abgelaufen: true, fehler: 'Die Beta-Zeit ist abgelaufen.' }) : Object.assign(r, { aktiv: true });
+  }
+
+  /* ---------- Kopplung ---------- */
+  async function geraetId() { let id = await kv.get('geraetId'); if (!id) { id = 'm_' + b64.zu(crypto.getRandomValues(new Uint8Array(9))).replace(/[^A-Za-z0-9]/g, '').slice(0, 12); await kv.set('geraetId', id); } return id; }
+  const istTablet = () => Math.min(screen.width, screen.height) >= 600;
+  async function post(url, daten) {
+    const H = nativ && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
+    if (H) { const r = await H.request({ url, method: 'POST', headers: { 'content-type': 'application/json' }, data: daten, connectTimeout: 8000, readTimeout: 20000 }); return { status: r.status, json: typeof r.data === 'string' ? JSON.parse(r.data || '{}') : r.data || {} }; }
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(daten) });
+    return { status: r.status, json: await r.json().catch(() => ({})) };
+  }
+  async function koppeln(text, name) {
+    const m = /^homeoffice:(https?:\/\/[^#\s]+)#([A-Za-z0-9_-]{40,})$/.exec(String(text || '').trim());
+    if (!m) return { ok: false, message: 'Das ist kein Kopplungs-Code von Home Office.' };
+    let r;
+    try { r = await post(m[1], { id: await geraetId(), name: String(name || (istTablet() ? 'Android-Tablet' : 'Android-Handy')).slice(0, 60), art: istTablet() ? 'tablet' : 'handy' }); }
+    catch (e) { return { ok: false, message: 'Der Computer ist nicht erreichbar. Sind beide Geräte im selben WLAN?' }; }
+    if (!r.json.ok) return { ok: false, message: r.json.message || ('Kopplung fehlgeschlagen (' + r.status + ').') };
+    try {
+      const key = await crypto.subtle.importKey('raw', b64.von(m[2]), 'AES-GCM', false, ['decrypt']);
+      const klar = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64.von(r.json.iv) }, key, verbinde(b64.von(r.json.daten), b64.von(r.json.tag)));
+      const paket = JSON.parse(dec.decode(klar));
+      if (!paket.syncKey || !paket.geraet) throw new Error('unvollständig');
+      await kv.set('kopplung', paket); P = paket; schl = null;
+      const spr = ['de', 'ar', 'en'].includes(paket.sprache) ? paket.sprache : 'de';
+      localStorage.setItem('oh-lang', spr); localStorage.setItem('oh-lang-gewaehlt', '1'); localStorage.setItem('oh-neu-gesehen', VERSION);
+      return { ok: true, pcName: paket.pcName };
+    } catch (e) { return { ok: false, message: 'Die Antwort des Computers konnte nicht gelesen werden. Bitte neu koppeln.' }; }
+  }
+  // Entkoppeln: Gerät aus der Liste nehmen (wenn möglich) und die Kopie der Daten auf diesem Gerät löschen
+  async function entkoppeln(amPcSchonWeg) {
+    if (!amPcSchonWeg) { try { const g = await geraeteLesen(); if (g.f) await schreiben('geraete.enc', await verpacken(enc.encode(JSON.stringify({ liste: g.liste.filter(x => x.id !== P.geraet.id) }))), g.f.id); } catch (e) {} }
+    await kv.del('kopplung'); P = null; schl = null;
+    await new Promise(res => { const r = indexedDB.deleteDatabase('officehome'); r.onsuccess = r.onerror = r.onblocked = () => res(); });
+    location.hash = ''; location.reload();
+  }
+
+  /* ---------- window.officeHome (Teilmenge, gleiche Namen wie preload.js) ---------- */
+  const ok = async () => ({ ok: true });
+  window.officeHome = {
+    mobil: true, plattform: 'android',
+    version: async () => VERSION,
+    lizenzStatus,
+    setLang: ok, setTheme: ok, setAppName: ok,
+    syncStatus: async () => { await bereit; return { an: !!P, hatSchluessel: !!(P && P.syncKey), google: true, appdata: true, mobil: true, pcName: P ? P.pcName : '', geraet: P ? P.geraet : { id: '', name: '' }, zuletzt: (await kv.get('syncZuletzt')) || '' }; },
+    syncEin: ok,
+    syncHolen: async () => {
+      try {
+        await bereit; if (!P) return { ok: false, message: 'Nicht gekoppelt.' };
+        const alle = await liste(), z = alle.find(f => f.name === 'zustand.enc'), gf = alle.find(f => f.name === 'geraete.enc');
+        if (gf) { const l = JSON.parse(dec.decode(await auspacken(await laden(gf.id)))).liste || []; if (!l.some(x => x.id === P.geraet.id)) { setTimeout(() => entkoppeln(true), 2500); return { ok: false, message: 'Dieses Gerät wurde am Computer abgemeldet.' }; } }
+        const dateien = alle.filter(f => /^datei-/.test(f.name)).map(f => f.name.slice(6, -4));
+        if (!z) return { ok: true, vorhanden: false, version: '', dateien };
+        return { ok: true, vorhanden: true, version: String(z.version || z.modifiedTime), daten: dec.decode(await auspacken(await laden(z.id))), dateien };
+      } catch (e) { return fehler(e); }
+    },
+    syncSenden: async (json, basis) => {
+      try {
+        const z = await finde('zustand.enc'), jetzt = z ? String(z.version || z.modifiedTime) : '';
+        if (jetzt !== String(basis || '')) return { ok: false, veraltet: true };
+        const r = await schreiben('zustand.enc', await verpacken(enc.encode(String(json))), z && z.id);
+        await kv.set('syncZuletzt', new Date().toISOString());
+        return { ok: true, version: String(r.version || r.modifiedTime || '') };
+      } catch (e) { return fehler(e); }
+    },
+    syncDateiHoch: async (id, meta, buf) => {
+      try {
+        const kopf = enc.encode(JSON.stringify(meta || {})), l = new Uint8Array(4); new DataView(l.buffer).setUint32(0, kopf.length);
+        const f = await finde('datei-' + id + '.enc');
+        await schreiben('datei-' + id + '.enc', await verpacken(verbinde(l, kopf, new Uint8Array(buf))), f && f.id); return { ok: true };
+      } catch (e) { return fehler(e); }
+    },
+    syncDateiRunter: async id => {
+      try {
+        const f = await finde('datei-' + id + '.enc'); if (!f) return { ok: false, message: 'Datei nicht gefunden.' };
+        const b = await auspacken(await laden(f.id)), n = new DataView(b.buffer, b.byteOffset).getUint32(0);
+        return { ok: true, meta: JSON.parse(dec.decode(b.subarray(4, 4 + n))), buf: b.subarray(4 + n) };
+      } catch (e) { return fehler(e); }
+    },
+    syncGeraete: async () => { try { return { ok: true, liste: (await geraeteLesen()).liste }; } catch (e) { return fehler(e); } }
+  };
+  window.ohMobil = { bereit, gekoppelt: () => bereit.then(() => !!P), paket: () => P, koppeln, entkoppeln, istTablet, nativ, test: !!TEST };
+})();

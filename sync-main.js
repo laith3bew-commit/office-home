@@ -185,7 +185,7 @@ module.exports = function setupSync({ app, ipcMain, kal, prefsRead, prefsWrite, 
       kopp = { srv, token, key, ersetze: ersetze || '', bis: Date.now() + 10 * 60000, ergebnis: null, timer: setTimeout(koppStop, 10 * 60000) };
       const ips = lanIps(); if (!ips.length) { koppStop(); return { ok: false, message: 'Kein Heimnetz (WLAN/LAN) gefunden.' }; }
       const url = `http://${ips[0]}:${srv.address().port}/k?t=${token}#${key.toString('base64url')}`;
-      const qr = await require('qrcode').toDataURL('homeoffice:' + url, { margin: 1, width: 360, errorCorrectionLevel: 'M' });
+      const qr = await require('qrcode').toDataURL('homeoffice:' + url, { margin: 2, width: 480, errorCorrectionLevel: 'L' });
       return { ok: true, qr, url, bis: kopp.bis };
     } catch (err) { koppStop(); return fehler(err); }
   });

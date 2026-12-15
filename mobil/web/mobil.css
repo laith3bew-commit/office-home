@@ -1,0 +1,65 @@
+/* Home Office für Android (Phase 2) – nur aktiv mit html.mobil (Brücke). Farben ausschließlich über die Variablen des Programms. */
+html.mobil{-webkit-tap-highlight-color:transparent}
+html.mobil .modesw,html.mobil #modesw,html.mobil .demolbl,html.mobil #sideTog,html.mobil .side .foot,html.mobil #cmdOrb{display:none!important}
+html.mobil .btn,html.mobil .pill,html.mobil .seg{min-height:38px}
+html.mobil input,html.mobil select,html.mobil textarea{font-size:16px}
+
+/* Kopplungsbildschirm */
+#mobKopp{position:fixed;inset:0;z-index:5000;overflow-y:auto;background:var(--bg);color:var(--ink);display:flex;justify-content:center;padding:max(28px,env(safe-area-inset-top)) 20px 28px}
+html.mobsperre #mobLeiste{display:none!important}
+.mob-box{width:min(440px,100%);display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
+.mob-box h1{font-family:var(--hand);font-size:30px;margin:6px 0 0}
+.mob-t{font-size:18px;font-weight:600;margin:4px 0}
+.mob-s{color:var(--muted);text-align:start;margin:0;padding-inline-start:20px;line-height:1.55}
+.mob-s li{margin:4px 0}
+.mob-l{display:flex;flex-direction:column;gap:6px;width:100%;text-align:start;font-size:13px;color:var(--muted);margin-top:8px}
+.mob-l input{padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.mob-cam{position:relative;width:100%;aspect-ratio:1;border-radius:22px;overflow:hidden;background:#000;margin-top:6px}
+.mob-cam video{width:100%;height:100%;object-fit:cover}
+.mob-rahmen{position:absolute;inset:18%;border:3px solid rgba(255,255,255,.9);border-radius:18px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.mob-msg{min-height:20px;margin:6px 0 0;color:var(--muted)}.mob-msg.err{color:var(--danger)}
+.mob-btn{width:100%;padding:15px;border-radius:999px;border:0;background:var(--accent);color:var(--on-accent);font:600 16px var(--font);margin-top:6px}
+.mob-btn:disabled{opacity:.5}
+.mob-fuss{font-size:12.5px;color:var(--muted);margin-top:18px}
+
+/* Untere Leiste: Handy und jedes Gerät hochkant (Leon: Tablet hochkant wie das Handy) */
+#mobLeiste,#mobMehr,#mobZieh{display:none}
+@media (max-width:899px),(orientation:portrait){
+  html.mobil .app,html.mobil .app.sidemini{grid-template-columns:1fr}
+  html.mobil .side{display:none!important}
+  html.mobil .mainwrap{height:100vh;height:100dvh}
+  html.mobil main{padding:16px 14px calc(96px + env(safe-area-inset-bottom))}
+  html.mobil .top{padding:10px 14px;gap:8px}
+  html.mobil .top{flex-wrap:wrap}
+  html.mobil .top .pills{flex:1 1 0;min-width:0;overflow-x:auto;scrollbar-width:none;flex-wrap:nowrap}
+  html.mobil .top .pills::-webkit-scrollbar{display:none}
+  html.mobil .top .search{flex:1 1 100%;order:9}
+  html.mobil .head{flex-wrap:wrap;gap:10px}
+  html.mobil h1{font-size:26px}
+  html.mobil .card{padding:14px;border-radius:var(--radius-sm)}
+  html.mobil .modal{width:100vw!important;max-width:100vw;max-height:100dvh;border-radius:0;margin:0}
+  html.mobil .modal-bg{align-items:stretch}
+  #mobLeiste{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:900;padding:6px 6px calc(6px + env(safe-area-inset-bottom));
+    background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line)}
+  #mobLeiste a,#mobLeiste button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;border:0;background:transparent;color:var(--muted);font:600 11px var(--font);text-decoration:none;border-radius:14px}
+  #mobLeiste .i{width:24px;height:24px}
+  #mobLeiste .on{color:var(--ink);background:var(--accent-soft)}
+  #mobMehr{display:flex;position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.35);align-items:flex-end}
+  .mmbox{width:100%;max-height:78dvh;overflow-y:auto;background:var(--panel2);background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(20px);border-radius:24px 24px 0 0;padding:10px 14px calc(90px + env(safe-area-inset-bottom))}
+  .mmgriff{display:block;width:42px;height:5px;border-radius:9px;background:var(--line);margin:2px auto 8px}
+  .mmgrp{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 6px 4px}
+  .mmbox a{display:flex;align-items:center;gap:14px;padding:12px 10px;border-radius:14px;color:var(--ink);text-decoration:none;font-size:15px}
+  .mmbox a:active{background:var(--hover)}
+  #mobZieh{display:flex;position:fixed;top:0;left:50%;z-index:960;width:40px;height:40px;border-radius:50%;align-items:center;justify-content:center;background:var(--panel);border:1px solid var(--line);opacity:0;transform:translate(-50%,-50px);transition:opacity .15s;pointer-events:none}
+}
+/* Tablet quer: Seitenleiste wie am Computer, größer zum Antippen */
+@media (min-width:900px) and (orientation:landscape){
+  html.mobil .nav a{padding-block:11px}
+}
+#mobSync{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin:-4px 0 12px}
+#mobSync .i{width:15px;height:15px}#mobSync.err{color:var(--danger)}
+
+/* App-Update */
+.mob-balken{height:6px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:8px}
+.mob-balken>i{display:block;height:100%;background:var(--accent2);transition:width .2s}
+.mob-set>.card{margin-top:14px}

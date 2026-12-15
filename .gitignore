@@ -10,3 +10,9 @@ OfficeHome.original.html
 
 # Aktivierung: private Schlüssel nie ins Repository
 *.pem
+
+# Android-App: erzeugte Dateien und Signierschlüssel
+mobil/www/
+*.keystore
+*.jks
+PLAN_*.md

@@ -1320,6 +1320,7 @@ const tplById = id => allTemplates().find(t => t.id === id);
 const PLACEHOLDERS = ['Name','NameMitAnrede','Geburtsdatum','Anschrift','Aktenzeichen','Kundennummer','Krankenkasse','Rentenversicherungsnummer','SteuerID','Vertretung','VollmachtAbsatz','Datum'];
 
 // ---------- Navigation ----------
+const MOBIL = !!(window.officeHome && window.officeHome.mobil); // Android-App (mobil/), Brücke mobil-bruecke.js
 const NAV = [
   {grp:'Übersicht'}, {r:'office', l:'Büro', i:'alle', cnt:() => BU.fragen}, {r:'dashboard', l:'Dashboard', i:'dashboard'}, {r:'calendar', l:'Kalender', i:'kalender', cnt:() => { const T = today(); return byPerson(S.events || []).filter(e => !e.done && e.date === T).length; }}, {r:'stats', l:'Statistik', i:'statistik'}, {r:'finance', l:'Finanzen', i:'finanzen'},
   {grp:'Arbeiten'}, {r:'cases', l:'Vorgänge', i:'vorgaenge'}, {r:'tasks', l:'Fristen & Aufgaben', i:'fristen', cnt:() => byPerson(S.tasks).filter(t => !t.done && t.due && daysUntil(t.due) <= 0).length},
@@ -1327,6 +1328,7 @@ const NAV = [
   {grp:'Überblick behalten'}, {r:'contracts', l:'Verträge & Fixkosten', i:'vertraege'}, {r:'assets', l:'Konten & Vermögen', i:'konten'}, {r:'notes', l:'Notizen', i:'notizen'}, {r:'report', l:'Monatsbericht', i:'bericht'},
   {grp:'Stammdaten'}, {r:'persons', l:'Personen & Vollmachten', i:'personen'}, {r:'contacts', l:'Adressbuch', i:'adressbuch'}, {r:'vault', l:'Tresor', i:'tresor'}, {r:'settings', l:'Einstellungen', i:'einstellungen'}
 ];
+if (MOBIL) for (const r of ['office', 'vault']) { const i = NAV.findIndex(n => n.r === r); if (i >= 0) NAV.splice(i, 1); } // Büro (3D) und Tresor nur am Computer
 const ROUTE_NAV = {case:'cases', brief:'letters', search:''};
 function parseHash(){
   const h = location.hash.replace(/^#\/?/, ''); const [path, qs] = h.split('?');
@@ -1346,7 +1348,7 @@ let LD = null, LDkey = '';
 function render(){
   const {route, id, q} = parseHash();
   renderNav(route);
-  const v = VIEWS[route] || VIEWS.dashboard;
+  const v = (MOBIL && (route === 'vault' || route === 'office') ? null : VIEWS[route]) || VIEWS.dashboard;
   const main = $('#main'); const st = main.scrollTop;
   main.innerHTML = v(id, q);
   if (AFTER[route]) AFTER[route](id, q);
@@ -3009,7 +3011,7 @@ function modeSwitchHTML(){
 }
 // ---------- Aktivierung: ohne gültigen Schlüssel (ein Gerät) nur Demo-Modus ----------
 let LIZ = {aktiv:false, geraet:null};
-async function lizenzLaden(){ try { LIZ = DESKTOP && window.officeHome.lizenzStatus ? await window.officeHome.lizenzStatus() : {aktiv:false, geraet:null, fehler:'Nur im Desktop-Programm.'}; } catch (e) { LIZ = {aktiv:false, geraet:null}; } return LIZ; }
+async function lizenzLaden(){ try { LIZ = (DESKTOP || MOBIL) && window.officeHome.lizenzStatus ? await window.officeHome.lizenzStatus() : {aktiv:false, geraet:null, fehler:'Nur im Desktop-Programm.'}; } catch (e) { LIZ = {aktiv:false, geraet:null}; } return LIZ; }
 // zweisprachige Texte (Karten mit Markup sind no-i18n und übersetzen sich hier selbst)
 const TL = (de, ar, en) => (window.OH_LANG === 'ar' ? ar : window.ohTx ? window.ohTx(de, ar, en) : de);
 const LIZ_FEHLER_AR = {'Die Geräte-ID konnte nicht gelesen werden.':'ما قدرنا نقرا رقم الجهاز.', 'Das ist kein gültiger Aktivierungsschlüssel (er beginnt mit „HO1-“ oder „HO2-“).':'هاد مش مفتاح تفعيل صحيح (لازم يبلّش بـ «HO1-» أو «HO2-»).',
@@ -3069,7 +3071,7 @@ function betaErinnern(){
 }
 async function lizenzWache(){
   await lizenzLaden();
-  if (MODE === 'live' && !LIZ.aktiv) { await setMode('demo'); lizenzSperre(); return; }
+  if (MODE === 'live' && !LIZ.aktiv) { if (MOBIL) return location.reload(); await setMode('demo'); lizenzSperre(); return; }
   betaErinnern();
 }
 async function setMode(m){
@@ -4356,6 +4358,7 @@ function buEmpfang(d){
   }
 }
 function initBuero(){
+  if (MOBIL) return; // kein 3D-Büro auf dem Handy
   BU.snap = buSnap();
   if (buFensterMoeglich()) { window.officeHome.onBueroVonFenster(d => buEmpfang(d || {})); window.officeHome.onBueroZu(() => buFensterZu()); }
   setTimeout(buFrame, 2500);                 // Büro startet im Hintergrund – die Mitarbeiter arbeiten auch, wenn es nicht offen ist

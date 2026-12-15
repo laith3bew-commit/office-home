@@ -1,0 +1,7 @@
+{
+  "appId": "de.leon.officehome.mobil",
+  "appName": "Home Office",
+  "webDir": "www",
+  "android": { "allowMixedContent": false },
+  "server": { "androidScheme": "https" }
+}

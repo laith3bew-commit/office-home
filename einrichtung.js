@@ -461,7 +461,7 @@
   }
   // Start: nur Live-Modus, nur wenn noch nicht eingerichtet; beim Wechsel Demo → Live erneut prüfen
   function pruefen() {
-    if (!window.OH_READY) return;
+    if (!window.OH_READY || (window.officeHome && window.officeHome.mobil)) return; // Handy: eingerichtet wird am Computer
     const elAn = el && el.style.display !== 'none', pillAn = pill && pill.style.display !== 'none';
     // nicht über ein offenes Fenster (Sprachwahl, „Neu in dieser Version“) legen – erst, wenn es geschlossen ist
     if (offen()) { if (!elAn && !pillAn) { if (pill) pill.style.display = ''; else if (!document.getElementById('modal')) zeigen(); } }

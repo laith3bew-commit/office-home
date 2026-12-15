@@ -62,7 +62,7 @@
   }
   function zusammen(R) {
     const lok = SY.lok, B = lok.basis || { L: {}, W: {}, E: {} }, RD = (R && R.daten) || {}, RZ = (R && R.zeiten) || { L: {}, W: {} }, RG = (R && R.geloescht) || {};
-    const out = { daten: {}, zeiten: { L: {}, W: {} }, geloescht: {} }, konf = []; let hier = false, dort = false;
+    const out = { daten: {}, zeiten: { L: {}, W: {} }, geloescht: {} }, konf = [], aend = []; let hier = false, dort = false;
     const gTag = 120 * 864e5, jetzt = Date.now();
     for (const k of new Set([...schluessel(S), ...schluessel(RD)])) {
       const lv = S[k], rv = RD[k];
@@ -73,7 +73,7 @@
         for (const id of new Set([...lm.keys(), ...rm.keys(), ...Object.keys(bh)])) {
           const l = lm.get(id), r = rm.get(id), tl = l ? (lz[id] || 0) : (lg[id] || 0), tr = r ? (rz[id] || 0) : (rg[id] || 0);
           const c = waehle(l, r, bh[id], tl, tr), x = c.w === 'l' ? l : r;
-          if (c.w === 'l' && c.lc) dort = true; if (c.w === 'r' && h(l) !== h(r)) hier = true;
+          if (c.w === 'l' && c.lc) dort = true; if (c.w === 'r' && h(l) !== h(r)) { hier = true; aend.push({ key: k, id, titel: titelVon(k, r || l), art: !l ? 'neu' : !r ? 'weg' : 'geaendert' }); }
           if (c.k && l && r && tl && tr) konf.push({ id: uid(), key: k, itemId: id, titel: titelVon(k, c.w === 'r' ? l : r), at: new Date().toISOString(), verloren: c.w === 'r' ? l : r, von: c.w === 'r' ? 'hier' : 'dort' });
           if (x) { erg.set(id, x); zt[id] = c.w === 'l' ? tl : tr; } else gl[id] = (c.w === 'l' ? tl : tr) || jetzt;
         }
@@ -96,7 +96,7 @@
       set[k] = c.w === 'l' ? lv : rv; out.zeiten.W[tk] = c.w === 'l' ? tl : tr;
     }
     out.daten.settings = set;
-    return { out, konf, hier, dort };
+    return { out, konf, hier, dort, aend };
   }
   function anwenden(d) {
     for (const k of schluessel(d)) if (d[k] !== undefined) S[k] = d[k];
@@ -106,10 +106,33 @@
   const beschaeftigt = () => { const a = document.activeElement; return !!(document.getElementById('modal') || (a && (a.matches('input,textarea,select') || a.isContentEditable))); };
   function neuZeichnen(n = 0) { if (beschaeftigt() && n < 40) return setTimeout(() => neuZeichnen(n + 1), 3000); try { render(); } catch (e) {} }
 
+  /* ---------- Anzeige vom Computer (Leon: Sprache und Aussehen kommen auf dem Handy immer vom Computer) ---------- */
+  const ANZ = ['oh-lang', 'oh-theme', 'oh-look', 'oh-glasfx', 'oh-eigen'];
+  const anzeigeHier = () => { const o = {}; for (const k of ANZ) o[k] = localStorage.getItem(k); return o; };
+  function anzeigeUebernehmen(a) {
+    if (!a || !SY.st || !SY.st.mobil) return false; let neu = false;
+    for (const k of ANZ) { if (!(k in a)) continue; const v = a[k]; if (localStorage.getItem(k) === v) continue; neu = true; if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }
+    if (neu) { localStorage.setItem('oh-lang-gewaehlt', '1'); const neuLaden = (n = 0) => beschaeftigt() && n < 40 ? setTimeout(() => neuLaden(n + 1), 3000) : location.reload(); setTimeout(neuLaden, 600); }
+    return neu;
+  }
+  // Leon: Änderungen vom Handy/Tablet am Computer in der Glocke melden
+  const BEREICH = { persons: ['Person', 'شخص', 'Person', '#/persons'], contacts: ['Kontakt', 'جهة اتصال', 'Contact', '#/contacts'], tasks: ['Frist', 'مهلة', 'Deadline', '#/tasks'], events: ['Termin', 'موعد', 'Appointment', '#/calendar'], cases: ['Vorgang', 'ملف', 'Case', '#/cases'], contracts: ['Vertrag', 'عقد', 'Contract', '#/contracts'], documents: ['Dokument', 'مستند', 'Document', '#/documents'], notes: ['Notiz', 'ملاحظة', 'Note', '#/notes'], letters: ['Brief', 'رسالة', 'Letter', '#/letters'], assets: ['Konto', 'حساب', 'Account', '#/assets'], bookings: ['Buchung', 'حركة مالية', 'Transaction', '#/finance'] };
+  function aenderungenMelden(aend, von) {
+    if (!window.ohMelden || !SY.st || SY.st.mobil || !von || von === SY.st.geraet.id) return;
+    const liste = aend.filter(a => BEREICH[a.key]); if (!liste.length) return;
+    const g = (SY.geraete || []).find(x => x.id === von), name = g ? g.name : T('Handy/Tablet', 'الموبايل/التابلت', 'phone/tablet');
+    const ART = { neu: T('Neu', 'جديد', 'New'), geaendert: T('Geändert', 'تعديل', 'Changed'), weg: T('Gelöscht', 'محذوف', 'Deleted') };
+    const lines = liste.slice(0, 6).map(a => { const b = BEREICH[a.key]; return `${ART[a.art]} · ${T(b[0], b[1], b[2])}: ${a.titel}`; });
+    if (liste.length > 6) lines.push(T(`… und ${liste.length - 6} weitere`, `… و${liste.length - 6} غيرهن`, `… and ${liste.length - 6} more`));
+    const link = liste.every(a => a.key === liste[0].key) ? BEREICH[liste[0].key][3] : '#/dashboard';
+    window.ohMelden({ typ: 'system', title: liste.length === 1 ? T('Änderung von ', 'تعديل من ', 'Change from ') + name : T(`${liste.length} Änderungen von `, `${liste.length} تعديلات من `, `${liste.length} changes from `) + name, lines, link, key: 'sync-von-' + von + '-' + Date.now() });
+  }
+
   /* ---------- Dateien ---------- */
   async function dateienAbgleichen(fern) {
     const lokal = new Set((await DB.tx('files', 'readonly', st => st.getAllKeys())) || []), dort = new Set(fern || []);
-    const hoch = [...lokal].filter(id => !dort.has(id)), runter = [...dort].filter(id => !lokal.has(id)); let n = 0;
+    // Handy: Dokumente erst beim Öffnen laden (Leons Wahl) – hier nur eigene neue Dateien hochladen
+    const hoch = [...lokal].filter(id => !dort.has(id)), runter = SY.st && SY.st.mobil ? [] : [...dort].filter(id => !lokal.has(id)); let n = 0;
     for (const id of hoch) {
       SY.schritt = T('Dateien hochladen', 'رفع الملفات', 'Uploading files') + ` ${++n}/${hoch.length}`; zeigen();
       const v = await fileGet(id); if (!v) continue;
@@ -141,11 +164,13 @@
       for (let versuch = 0; versuch < 4; versuch++) {
         const R = await OH.syncHolen(); if (!R.ok) throw Object.assign(new Error(R.message), { fremd: R.fremd });
         const fern = R.vorhanden ? JSON.parse(R.daten) : null;
-        const { out, konf, hier, dort } = zusammen(fern);
-        if (hier) { anwenden(out.daten); SY.lok.letzte = abbild(S); await DB.put('kv', stateKey(), S); neuZeichnen(); }
+        const { out, konf, hier, dort, aend } = zusammen(fern);
+        if (hier) { anwenden(out.daten); SY.lok.letzte = abbild(S); await DB.put('kv', stateKey(), S); neuZeichnen(); aenderungenMelden(aend, fern && fern.geraet); }
+        if (fern) anzeigeUebernehmen(fern.anzeige);
+        const anz = SY.st.mobil ? (fern && fern.anzeige) || null : anzeigeHier(), anzNeu = !SY.st.mobil && (!fern || h(fern.anzeige || null) !== h(anz));
         if (konf.length) konflikteMelden(konf);
-        if (dort || !fern) {
-          const doc = { v: 1, geraet: SY.st.geraet.id, zeit: new Date().toISOString(), daten: fernAbbild(), zeiten: out.zeiten, geloescht: out.geloescht };
+        if (dort || !fern || anzNeu) {
+          const doc = { v: 1, geraet: SY.st.geraet.id, zeit: new Date().toISOString(), daten: fernAbbild(), zeiten: out.zeiten, geloescht: out.geloescht, anzeige: anz };
           const w = await OH.syncSenden(JSON.stringify(doc), R.vorhanden ? R.version : '');
           if (w.veraltet) continue;
           if (!w.ok) throw new Error(w.message);
@@ -195,13 +220,14 @@
   .syncbtn.fehler .sydot{display:block}.syncbtn.fehler .sy-pf,.syncbtn.laeuft .sy-pf{display:none}.syncbtn.laeuft svg{animation:syDreh 1.6s linear infinite}
   @keyframes syDreh{0%{opacity:1}50%{opacity:.35}100%{opacity:1}}
   .sygeraet{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.sygeraet>.grow{flex:1;min-width:0}.sygeraet:first-child{border-top:0}
-  .syqr{display:block;width:260px;height:260px;margin:10px auto;border-radius:14px;background:#fff;padding:8px}`;
+  .syqr{display:block;width:320px;height:320px;max-width:100%;margin:10px auto;border-radius:14px;background:#fff;padding:8px}`;
   document.head.appendChild(st);
 
   /* ---------- Einstellungen → Synchronisation & Geräte ---------- */
   function innen() {
     if (typeof MODE !== 'undefined' && MODE !== 'live') return `<div class="card"><p class="small muted" style="margin:0">${T('Im Demo-Modus ist die Synchronisation aus. Sie gilt nur für deine echten Daten (Live).', 'بوضع التجربة التزامن مطفي. بيشتغل بس على بياناتك الحقيقية (Live).', 'Sync is off in demo mode. It only applies to your real data (Live).')}</p></div>`;
     const s = SY.st; if (!s) return `<div class="card"><p class="small muted">…</p></div>`;
+    if (s.mobil) return mobilInnen(s);
     let hinweis = '';
     if (!s.google) hinweis = `<div class="banner" style="margin:0 0 12px">${T('Für die Synchronisation zuerst Google verbinden (Kalender, Google & KI).', 'للتزامن لازم تربط غوغل أول (الكاليندر وغوغل والذكاء).', 'Connect Google first (Calendar, Google & AI).')} <button class="btn sm" data-act="setTab" data-id="google">${T('Zu Google', 'لإعدادات غوغل', 'Go to Google')}</button></div>`;
     else if (!s.appdata) hinweis = `<div class="banner" style="margin:0 0 12px">${T('Neue Berechtigung nötig: Google einmal „Trennen“ und neu verbinden – dann darf Home Office seinen versteckten App-Ordner nutzen.', 'لازم إذن جديد: افصل غوغل مرة وحدة ورجاع اربطه – هيك Home Office بيقدر يستعمل مجلده المخفي.', 'New permission needed: disconnect Google once and reconnect – then Home Office may use its hidden app folder.')} <button class="btn sm" data-act="setTab" data-id="google">${T('Zu Google', 'لإعدادات غوغل', 'Go to Google')}</button></div>`;
@@ -218,9 +244,22 @@
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="themesw">${[[1, T('Ein', 'شغّال', 'On')], [0, T('Aus', 'مطفي', 'Off')]].map(([v, l]) => `<button class="${!!s.an === !!v ? 'on' : ''}" data-act="syncSchalter" data-id="${v}" ${bereit || !v ? '' : 'disabled'}>${l}</button>`).join('')}</span>
       ${s.an ? `<button class="btn sm" data-act="syncJetzt" ${SY.laeuft ? 'disabled' : ''}>${icon('update')}${T('Jetzt synchronisieren', 'زامن هلق', 'Sync now')}</button>` : ''}<span class="small muted">${zust}</span></div></div>
       ${s.an ? `<div class="card"><h3>${icon('handy')}${T('Geräte', 'الأجهزة', 'Devices')}</h3><p class="small muted" style="margin-top:0">${T('Bis zu zwei Android-Geräte (Handy und Tablet) nutzen denselben Aktivierungsschlüssel wie dieser Computer.', 'لحد جهازين أندرويد (موبايل وتابلت) بيستعملوا نفس مفتاح التفعيل تبع هالكمبيوتر.', 'Up to two Android devices (phone and tablet) use the same activation key as this computer.')}</p>
-        ${liste}<div style="margin-top:12px"><button class="btn pri" data-act="syncKoppeln">${icon('qr')}${T('Handy / Tablet koppeln', 'ربط موبايل / تابلت', 'Pair phone / tablet')}</button></div></div>` : ''}
+        ${liste}<div style="margin-top:12px"><button class="btn pri" data-act="syncKoppeln">${icon('qr')}${T('Handy / Tablet koppeln', 'ربط موبايل / تابلت', 'Pair phone / tablet')}</button></div>
+        <p class="small muted" style="margin:12px 0 0">${T('Die Android-App gibt es auf der ', 'تطبيق الأندرويد موجود على ', 'Get the Android app from the ')}<a href="https://github.com/laith3bew-commit/office-home/releases/latest" target="_blank">${T('Download-Seite', 'صفحة التنزيل', 'download page')}</a>.</p></div>` : ''}
       ${konf.length ? `<div class="card"><h3>${icon('achtung')}${T('Gleichzeitige Änderungen', 'تعديلات بنفس الوقت', 'Simultaneous changes')}</h3><p class="small muted" style="margin-top:0">${T('Diese Einträge wurden auf zwei Geräten geändert. Behalten wurde die spätere Änderung – hier kannst du die andere Fassung zurückholen.', 'هالعناصر تغيّرت على جهازين. انحفظ التعديل الأحدث – من هون فيك ترجّع النسخة التانية.', 'These entries were changed on two devices. The later change was kept – here you can bring back the other version.')}</p>
         ${konf.map(k => `<div class="sygeraet"><div class="grow"><b>${esc(k.titel)}</b><div class="small muted">${zeit(k.at)} · ${k.von === 'hier' ? T('Fassung von diesem Computer', 'النسخة من هالكمبيوتر', 'Version from this computer') : T('Fassung vom anderen Gerät', 'النسخة من الجهاز التاني', 'Version from the other device')}</div></div><button class="btn sm" data-act="syncKonfliktZurueck" data-id="${k.id}">${T('Diese Fassung wiederherstellen', 'رجّع هالنسخة', 'Restore this version')}</button><button class="btn sm" data-act="syncKonfliktWeg" data-id="${k.id}">${icon('schliessen')}</button></div>`).join('')}</div>` : ''}`;
+  }
+  // Handy/Tablet: immer an, gekoppelt mit einem Computer; Entkoppeln löscht die Kopie auf diesem Gerät
+  function mobilInnen(s) {
+    const zust = SY.laeuft ? SY.schritt : SY.fehler ? `<span style="color:var(--danger)">${esc(SY.fehler)}</span>` : T('Synchronisiert', 'متزامن', 'Synced') + (s.zuletzt ? ' · ' + zeit(s.zuletzt) : '');
+    const konf = (SY.lok && SY.lok.konflikte) || [];
+    return `<div class="card"><h3>${icon('handy')}${T('Verbunden mit deinem Computer', 'مربوط مع الكمبيوتر تبعك', 'Connected to your computer')}</h3>
+      <div class="sygeraet"><span class="bell" style="pointer-events:none">${icon('einstellungen')}</span><div class="grow"><b>${esc(s.pcName || '')}</b><div class="small muted">${T('Computer', 'الكمبيوتر', 'Computer')}</div></div></div>
+      <div class="sygeraet"><span class="bell" style="pointer-events:none">${icon('handy')}</span><div class="grow"><b>${esc(s.geraet.name)}</b><div class="small muted">${T('Dieses Gerät', 'هالجهاز', 'This device')}</div></div></div>
+      <p class="small muted">${T('Deine Daten kommen verschlüsselt über dein Google Drive. Der Tresor bleibt am Computer.', 'بياناتك بتوصل مشفّرة عن طريق Google Drive تبعك. الخزنة بتضل عالكمبيوتر.', 'Your data arrives encrypted via your Google Drive. The vault stays on the computer.')}</p>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn sm" data-act="syncJetzt" ${SY.laeuft ? 'disabled' : ''}>${icon('update')}${T('Jetzt synchronisieren', 'زامن هلق', 'Sync now')}</button><span class="small muted">${zust}</span></div>
+      <div style="margin-top:14px"><button class="btn sm dan" data-act="syncEntkoppeln">${T('Gerät entkoppeln', 'فصل هالجهاز', 'Unpair this device')}</button></div></div>
+      ${konf.length ? `<div class="card"><h3>${icon('achtung')}${T('Gleichzeitige Änderungen', 'تعديلات بنفس الوقت', 'Simultaneous changes')}</h3>${konf.map(k => `<div class="sygeraet"><div class="grow"><b>${esc(k.titel)}</b><div class="small muted">${zeit(k.at)}</div></div><button class="btn sm" data-act="syncKonfliktZurueck" data-id="${k.id}">${T('Diese Fassung wiederherstellen', 'رجّع هالنسخة', 'Restore this version')}</button><button class="btn sm" data-act="syncKonfliktWeg" data-id="${k.id}">${icon('schliessen')}</button></div>`).join('')}</div>` : ''}`;
   }
   window.ohSync = { html: () => `<div id="syncSek">${innen()}</div>`, jetzt: () => synchronisieren(true), _intern: { zusammen, abbild, verfolgen, SY } };
 
@@ -244,6 +283,11 @@
       const r = await OH.syncGeraetAbmelden(d.id); if (!r.ok) return ohHinweis(r.message); geraeteLaden();
     },
     syncKoppeln: () => koppeln(''),
+    async syncEntkoppeln() {
+      if (!window.ohMobil) return;
+      if (!(await ohFrage(T('Dieses Gerät entkoppeln? Die Kopie deiner Daten auf diesem Gerät wird gelöscht – am Computer bleibt alles erhalten.', 'بدك تفصل هالجهاز؟ نسخة بياناتك على هالجهاز رح تنمسح – عالكمبيوتر كل شي بيضل.', 'Unpair this device? The copy of your data on this device will be deleted – everything stays on the computer.'), { gefahr: true, ja: T('Entkoppeln', 'فصل', 'Unpair') }))) return;
+      window.ohMobil.entkoppeln(false);
+    },
     syncKonfliktZurueck(d) {
       const k = (SY.lok.konflikte || []).find(x => x.id === d.id); if (!k) return;
       const L = S[k.key] = S[k.key] || [], i = L.findIndex(x => x.id === k.itemId);
@@ -283,6 +327,9 @@
     if (SY.st && SY.st.an) { geraeteLaden(); planen(3000); }
     setInterval(() => synchronisieren(), 5 * 60000);
     window.addEventListener('focus', () => { if (Date.now() - SY.zuletzt > 60000) planen(800); });
+    // Stand neu lesen, wenn die Einstellungen geöffnet werden (z. B. nach dem Neu-Verbinden mit Google – sonst bleibt „Ein“ gesperrt)
+    window.addEventListener('hashchange', () => { if (/^#\/settings/.test(location.hash)) statusLaden(); });
+    window.addEventListener('focus', () => { if (/^#\/settings/.test(location.hash)) statusLaden(); });
     // Wechsel Live/Demo: Hilfsdaten neu laden
     let zuletztModus = MODE;
     setInterval(async () => { if (MODE !== zuletztModus) { zuletztModus = MODE; if (MODE === 'live') { await lokLaden(); planen(2000); } zeigen(); } }, 1000);
