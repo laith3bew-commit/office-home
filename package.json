@@ -30,6 +30,7 @@
       "dialog.js",
       "kontoauszug.js",
       "dienstplan.js",
+      "ablage.js",
       "sync.js",
       "sync-main.js",
       "command.js",
