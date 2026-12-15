@@ -167,7 +167,7 @@
   const BEREICHE = [
     ['kalender', ['events'], 'Kalender', 'التقويم', 'Calendar'], ['dienstplan', ['dpKalender', 'dpVorlagen', 'dpSchichten'], 'Dienstplan', 'الدوام', 'Shift plan'],
     ['fristen', ['tasks'], 'Fristen & Aufgaben', 'المهل والمهام', 'Deadlines & tasks'], ['vorgaenge', ['cases'], 'Vorgänge', 'الملفات', 'Cases'],
-    ['dokumente', ['documents'], 'Dokumente', 'المستندات', 'Documents'], ['briefe', ['letters'], 'Briefe', 'الرسائل', 'Letters'],
+    ['dokumente', ['documents', 'mappen'], 'Dokumente', 'المستندات', 'Documents'], ['briefe', ['letters'], 'Briefe', 'الرسائل', 'Letters'],
     ['finanzen', ['bookings'], 'Finanzen', 'المالية', 'Finances'], ['konten', ['assets'], 'Konten & Vermögen', 'الحسابات والأملاك', 'Accounts & assets'],
     ['vertraege', ['contracts'], 'Verträge', 'العقود', 'Contracts'], ['notizen', ['notes'], 'Notizen', 'الملاحظات', 'Notes'], ['adressbuch', ['contacts'], 'Adressbuch', 'دفتر العناوين', 'Address book']];
   const KEY_BEREICH = {}; for (const [b, keys] of BEREICHE) for (const k of keys) KEY_BEREICH[k] = b;
@@ -175,8 +175,10 @@
   const SET_GERAET = ['contractDays', 'dienstplan', 'eigen'];
   const RECHTE_STD = { kalender: 'aendern', dienstplan: 'aendern', fristen: 'sehen' };
   const profilKal = profil => new Set((S.dpKalender || []).filter(k => profil === 'alle' || k.personId === profil).map(k => k.id));
-  function gehoert(k, x, profil, kalIds) {
+  // streng = darf das Gerät diesen Eintrag ändern? Ablagen ohne Person (für alle) darf es sehen, aber nicht ändern.
+  function gehoert(k, x, profil, kalIds, streng) {
     if (!x || profil === 'alle' || k === 'contacts') return true;
+    if (k === 'mappen') return x.personId ? x.personId === profil : !streng;
     if (k === 'dpVorlagen' || k === 'dpSchichten') return kalIds.has(x.kalId);
     return x.personId === profil;
   }
@@ -198,17 +200,17 @@
       for (const [id, x] of Object.entries(up)) {
         if (!x || typeof x !== 'object' || x.id !== id) { abgelehnt++; continue; }
         const i = L.findIndex(y => y.id === id), alt = i >= 0 ? L[i] : null;
-        if (alt && !gehoert(k, alt, profil, kalIds)) { abgelehnt++; continue; }
+        if (alt && !gehoert(k, alt, profil, kalIds, true)) { abgelehnt++; continue; }
         const neu = Object.assign({}, x);
         if (profil !== 'alle' && !['contacts', 'dpVorlagen', 'dpSchichten', 'dpKalender'].includes(k) && !neu.personId) neu.personId = profil;
-        if (!gehoert(k, neu, profil, kalIds)) { abgelehnt++; continue; }
+        if (!gehoert(k, neu, profil, kalIds, true)) { abgelehnt++; continue; }
         if (alt && h(alt) === h(neu)) continue;
         if (i >= 0) L[i] = neu; else L.push(neu);
         n++; aend.push({ key: k, id, titel: titelVon(k, neu), art: alt ? 'geaendert' : 'neu' });
       }
       for (const id of del) {
         const i = L.findIndex(y => y.id === id); if (i < 0) continue;
-        const alt = L[i]; if (!gehoert(k, alt, profil, kalIds)) { abgelehnt++; continue; }
+        const alt = L[i]; if (!gehoert(k, alt, profil, kalIds, true)) { abgelehnt++; continue; }
         // in Google angelegte Einträge dort ebenfalls entfernen (sonst holt der nächste Google-Abgleich sie zurück)
         if (k === 'events' && alt.googleId) (S.gDeleted = S.gDeleted || []).push(alt.googleId);
         if (k === 'dpSchichten' && alt.gId) { const kk = (S.dpKalender || []).find(x => x.id === alt.kalId); if (kk && kk.gCalId) (S.dpGDel = S.dpGDel || []).push({ id: uid(), cal: kk.gCalId, gid: alt.gId }); }
