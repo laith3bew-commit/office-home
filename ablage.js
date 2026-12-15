@@ -9,6 +9,12 @@
   const T = (de, ar, en) => window.ohTx ? window.ohTx(de, ar, en) : de;
   const M = () => S.mappen || (S.mappen = []);
   const mappe = id => M().find(m => m.id === id);
+  // Ebenen (Leon): oben nur Ordner; Hüllen und Hefter liegen in einem Ordner (parentId), Dokumente in Ordner, Hülle oder Hefter
+  const kinder = id => M().filter(x => x.parentId === id && x.art !== 'ordner');
+  const oben = m => m.art === 'ordner' || !mappe(m.parentId);
+  const baum = m => new Set([m.id, ...(m.art === 'ordner' ? kinder(m.id).map(x => x.id) : [])]);
+  const pfad = m => { const p = m && m.art !== 'ordner' && mappe(m.parentId); return p ? p.name + ' › ' + m.name : (m ? m.name : ''); };
+  const sortiert = l => l.slice().sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const ART = { ordner: T('Ordner', 'ملف', 'Binder'), huelle: T('Hülle', 'غلاف', 'Sleeve'), hefter: T('Hefter', 'دبّاسة', 'Folder') };
   const ansicht = () => localStorage.getItem('oh-ablage') || 'karten';
   const datum = iso => iso ? fmtDate(String(iso).slice(0, 10)) : '';
@@ -60,12 +66,13 @@
     if (m.art === 'huelle') return `<div class="ablhuelle"><s></s><s></s><s></s><div class="ablhblatt"><span>${esc(m.name)}</span><i></i><i></i><i></i></div></div>`;
     return `<div class="ablhefter"><div class="ablhleiste"><span>${esc(m.name)}</span></div>${blatt(erstes, ' imhefter')}</div>`;
   }
+  const faecher = n => n === 1 ? T('1 Fach', 'قسم واحد', '1 section') : T(`${n} Fächer`, `${n} أقسام`, `${n} sections`);
   const anzahl = n => n === 1 ? T('1 Dokument', 'مستند واحد', '1 document') : T(`${n} Dokumente`, `${n} مستندات`, `${n} documents`);
   function karteMappe(m, docs) {
     const zuletzt = docs.reduce((a, d) => (d.date || '') > a ? d.date : a, '') || m.geaendert || m.erstellt;
     return `<div class="ablk" data-abl-mappe="${m.id}" tabindex="0"><div class="ablbild">${bildMappe(m, docs)}<span class="ablart">${esc(ART[m.art] || '')}</span>
       <button class="ablmehr" data-abl-menu="m:${m.id}" title="${T('Mehr', 'المزيد', 'More')}">⋯</button></div>
-      <div class="ablname">${esc(m.name)}</div><div class="ablinfo">${anzahl(docs.length)} / ${datum(zuletzt)}</div></div>`;
+      <div class="ablname">${esc(m.name)}</div><div class="ablinfo">${m.art === 'ordner' && kinder(m.id).length ? faecher(kinder(m.id).length) + ' · ' : ''}${anzahl(docs.length)} / ${datum(zuletzt)}</div></div>`;
   }
   function karteDok(d) {
     return `<div class="ablk dok" data-abl-dok="${d.id}" draggable="true" tabindex="0"><div class="ablbild">${blatt(d)}
@@ -78,20 +85,31 @@
     if (UI.docQ) { const q = UI.docQ.toLowerCase(); list = list.filter(d => [d.title, d.sender, d.tags, d.notes, d.fileName].join(' ').toLowerCase().includes(q)); }
     return list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   }
+  const leerHTML = txt => `<div class="empty" style="grid-column:1/-1">${txt}</div>`;
+  const karteM = (x, list) => { const b = baum(x); return karteMappe(x, list.filter(d => b.has(d.mappeId))); };
   function bereichHTML() {
     const list = gefiltert(), filter = !!(UI.docQ || UI.docCat), m = mappe(UI.mappe);
     if (m) {
+      const eltern = m.art !== 'ordner' && mappe(m.parentId);
+      const subs = m.art === 'ordner' ? sortiert(kinder(m.id)) : [];
+      const subKarten = subs.map(x => [x, karteM(x, list)]).filter(([x]) => !filter || list.some(d => d.mappeId === x.id)).map(([, h]) => h).join('');
       const docs = list.filter(d => d.mappeId === m.id);
-      return `<div class="ablkopf"><button class="btn sm" data-act="ablZurueck">${icon('pfeil-links')}${T('Alle Ablagen', 'كل الملفات', 'All files')}</button>
-        <h3 class="ablh">${esc(ART[m.art])} · ${esc(m.name)}</h3><span class="sp"></span><button class="btn sm" data-abl-menu="m:${m.id}">${icon('bearbeiten')}${T('Ablage bearbeiten', 'تعديل الملف', 'Edit file')}</button></div>
-        <div class="ablgrid" data-abl-ziel="">${docs.map(karteDok).join('') || `<div class="empty" style="grid-column:1/-1">${T('Noch leer. Dokumente aus „Alle Ablagen“ hierher ziehen oder über „⋯ → Verschieben nach“ ablegen.', 'لسا فاضي. اسحب مستندات من «كل الملفات» لهون أو استعمل «⋯ ← نقل إلى».', 'Still empty. Drag documents here from “All files” or use “⋯ → Move to”.')}</div>`}</div>`;
+      const pfadHTML = `<span class="ablpfad"><a href="#" data-act="ablGehe" data-id="">${T('Ablage', 'الأرشيف', 'Filing')}</a>${eltern ? ` › <a href="#" data-act="ablGehe" data-id="${eltern.id}">${esc(eltern.name)}</a>` : ''} › <b>${esc(m.name)}</b></span>`;
+      return `<div class="ablkopf"><button class="btn sm" data-act="ablGehe" data-id="${eltern ? eltern.id : ''}">${icon('pfeil-links')}${T('Zurück', 'رجوع', 'Back')}</button>${pfadHTML}<span class="sp"></span>
+        ${m.art === 'ordner' ? `<button class="btn sm" data-act="ablNeuFach">${icon('plus')}${T('Neue Hülle / Hefter', 'غلاف / دبّاسة جديدة', 'New sleeve / folder')}</button>` : ''}
+        <button class="btn sm" data-abl-menu="m:${m.id}">${icon('bearbeiten')}${T('Bearbeiten', 'تعديل', 'Edit')}</button></div>
+        ${m.art === 'ordner' ? `<div class="ablunter">${T('Hüllen und Hefter in diesem Ordner', 'الأغلفة والدبّاسات بهالملف', 'Sleeves and folders in this binder')}</div>
+          <div class="ablgrid">${subKarten || leerHTML(T('Noch keine Hülle und kein Hefter. Mit „Neue Hülle / Hefter“ unterteilst du den Ordner.', 'لسا ما في غلاف ولا دبّاسة. بـ «غلاف / دبّاسة جديدة» بتقسّم الملف.', 'No sleeve or folder yet. Use “New sleeve / folder” to divide the binder.'))}</div>
+          <div class="ablunter">${T('Lose im Ordner', 'محطوط بالملف لحاله', 'Loose in the binder')}</div>` : ''}
+        <div class="ablgrid">${docs.map(karteDok).join('') || leerHTML(T('Keine Dokumente. Dokumente hierher ziehen oder über „⋯ → Verschieben nach“ ablegen.', 'ما في مستندات. اسحب مستندات لهون أو استعمل «⋯ ← نقل إلى».', 'No documents. Drag documents here or use “⋯ → Move to”.'))}</div>`;
     }
-    const pm = byPerson(M()).slice().sort((a, b) => a.name.localeCompare(b.name, 'de'));
-    const karten = pm.map(x => [x, list.filter(d => d.mappeId === x.id)]).filter(([x, ds]) => !filter || ds.length).map(([x, ds]) => karteMappe(x, ds)).join('');
+    const obenListe = sortiert(byPerson(M()).filter(oben));
+    const karten = obenListe.map(x => [x, karteM(x, list)]).filter(([x]) => { const b = baum(x); return !filter || list.some(d => b.has(d.mappeId)); }).map(([, h]) => h).join('');
     const lose = list.filter(d => !d.mappeId || !mappe(d.mappeId));
     return `<div class="ablkopf"><h3 class="ablh">${icon('ordner-auge')}${T('Ablage', 'الأرشيف', 'Filing')}</h3><span class="sp"></span>
-      <button class="btn sm" data-act="ablNeu">${icon('plus')}${T('Neue Ablage', 'ملف جديد', 'New file')}</button></div>
-      <div class="ablgrid">${karten}${lose.map(karteDok).join('')}${!karten && !lose.length ? `<div class="empty" style="grid-column:1/-1">${T('Keine Dokumente gefunden.', 'ما في مستندات.', 'No documents found.')}</div>` : ''}</div>`;
+      <button class="btn sm" data-act="ablNeu">${icon('plus')}${T('Neuer Ordner', 'ملف جديد', 'New binder')}</button></div>
+      <div class="ablgrid">${karten || leerHTML(filter ? T('Kein Ordner mit passenden Dokumenten.', 'ما في ملف فيه مستندات متل البحث.', 'No binder with matching documents.') : T('Noch keine Ordner. Lege mit „Neuer Ordner“ den ersten an, z. B. Steuer oder Verträge.', 'لسا ما في ملفات. اعمل أول واحد بـ «ملف جديد»، مثلاً ضرايب أو عقود.', 'No binders yet. Create the first with “New binder”, e.g. Tax or Contracts.'))}</div>
+      ${lose.length ? `<div class="ablunter">${T('Nicht abgelegt', 'مش محطوط بملف', 'Not filed')} · ${lose.length}</div><div class="ablgrid">${lose.map(karteDok).join('')}</div>` : ''}`;
   }
 
   /* ---------- Ansicht: Karten über der Tabelle ---------- */
@@ -103,7 +121,7 @@
     if (ansicht() !== 'karten') return h;
     const m = mappe(UI.mappe);
     if (m) { // in einer Ablage: Tabelle nur mit ihren Dokumenten
-      const ids = new Set((S.documents || []).filter(d => d.mappeId === m.id).map(d => d.id));
+      const b = baum(m), ids = new Set((S.documents || []).filter(d => b.has(d.mappeId)).map(d => d.id));
       h = h.replace(/<tr><td class="small">[\s\S]*?<\/tr>/g, tr => { const id = (/data-act="openDoc" data-id="([^"]+)"/.exec(tr) || [])[1]; return !id || ids.has(id) ? tr : ''; });
       h = h.replace(/(<span class="muted small">)\d+ Dokument\(e\)/, `$1${ids.size} Dokument(e)`);
     }
@@ -140,15 +158,19 @@
     if ((d.mappeId || '') === (mappeId || '')) return;
     d.mappeId = mappeId || ''; const m = mappe(mappeId); if (m) m.geaendert = jetzt();
     save(); render();
-    toast(m ? T(`In „${m.name}“ abgelegt`, `انحط بـ «${m.name}»`, `Filed in “${m.name}”`) : T('Aus der Ablage genommen', 'انطلع من الملف', 'Removed from file'));
+    toast(m ? T(`In „${pfad(m)}“ abgelegt`, `انحط بـ «${pfad(m)}»`, `Filed in “${pfad(m)}”`) : T('Aus der Ablage genommen', 'انطلع من الملف', 'Removed from file'));
   }
-  const artFeld = { k: 'art', l: T('Aussehen', 'الشكل', 'Look'), t: 'select', o: Object.entries(ART).map(([v, l]) => ({ v, l })) };
-  function mappeForm(m) {
-    openForm({ title: m ? T('Ablage bearbeiten', 'تعديل الملف', 'Edit file') : T('Neue Ablage', 'ملف جديد', 'New file'),
-      data: m ? Object.assign({}, m) : { art: 'ordner', personId: UI.person !== 'all' ? UI.person : '' },
-      fields: [{ k: 'name', l: T('Name (z. B. Steuer, Verträge, Rechnungen)', 'الاسم (مثلاً ضرايب، عقود، فواتير)', 'Name (e.g. Tax, Contracts, Invoices)'), req: 1 }, artFeld,
-        { k: 'personId', l: T('Gehört zu (leer = alle)', 'لمين (فاضي = للكل)', 'Belongs to (empty = everyone)'), t: 'person' }],
+  function mappeForm(m, vorgabe) {
+    const ordner = m ? m.art === 'ordner' : !(vorgabe && vorgabe.parentId);
+    const ordnerOpts = sortiert(M().filter(x => x.art === 'ordner')).map(x => ({ v: x.id, l: x.name }));
+    const fields = [{ k: 'name', l: ordner ? T('Name des Ordners (z. B. Steuer, Verträge)', 'اسم الملف (مثلاً ضرايب، عقود)', 'Binder name (e.g. Tax, Contracts)') : T('Name (z. B. Belege 2026, Rechnungen)', 'الاسم (مثلاً إيصالات 2026، فواتير)', 'Name (e.g. Receipts 2026, Invoices)'), req: 1 }];
+    if (!ordner) fields.push({ k: 'art', l: T('Aussehen', 'الشكل', 'Look'), t: 'select', o: [{ v: 'huelle', l: ART.huelle }, { v: 'hefter', l: ART.hefter }] }, { k: 'parentId', l: T('Im Ordner', 'بالملف', 'In binder'), t: 'select', o: ordnerOpts });
+    else fields.push({ k: 'personId', l: T('Gehört zu (leer = alle)', 'لمين (فاضي = للكل)', 'Belongs to (empty = everyone)'), t: 'person' });
+    openForm({ title: m ? (ordner ? T('Ordner bearbeiten', 'تعديل الملف', 'Edit binder') : T('Hülle / Hefter bearbeiten', 'تعديل الغلاف / الدبّاسة', 'Edit sleeve / folder')) : (ordner ? T('Neuer Ordner', 'ملف جديد', 'New binder') : T('Neue Hülle / Hefter', 'غلاف / دبّاسة جديدة', 'New sleeve / folder')),
+      data: m ? Object.assign({}, m) : Object.assign(ordner ? { art: 'ordner', personId: UI.person !== 'all' ? UI.person : '' } : { art: 'huelle' }, vorgabe || {}),
+      fields,
       onSave: v => {
+        if (!ordner) { const p = mappe(v.parentId); v.personId = p ? p.personId || '' : ''; } else v.art = 'ordner';
         if (m) Object.assign(m, v, { geaendert: jetzt() });
         else { const n = Object.assign({ id: uid(), erstellt: jetzt(), geaendert: jetzt() }, v); M().push(n); }
         save(); render();
@@ -156,16 +178,19 @@
       onDelete: m ? () => loeschen(m) : null });
   }
   function loeschen(m) {
-        for (const d of S.documents || []) if (d.mappeId === m.id) d.mappeId = '';
-        S.mappen = M().filter(x => x.id !== m.id); if (UI.mappe === m.id) UI.mappe = ''; save(); render();
+        const b = baum(m);
+        for (const d of S.documents || []) if (b.has(d.mappeId)) d.mappeId = '';
+        S.mappen = M().filter(x => !b.has(x.id)); if (b.has(UI.mappe)) UI.mappe = ''; save(); render();
         toast(T('Ablage gelöscht – die Dokumente sind noch da', 'انمسح الملف – المستندات بعدها موجودة', 'File deleted – the documents are still there'));
   }
   async function loeschenFragen(m) {
-        const n = (S.documents || []).filter(d => d.mappeId === m.id).length;
-        if (await ohFrage(T(`Ablage „${m.name}“ löschen? Die ${n} Dokument(e) darin bleiben erhalten und stehen danach einzeln in der Ablage.`, `بدك تمسح الملف «${m.name}»؟ المستندات (${n}) يلي فيه ما بتنمسح، بتطلع لحالها.`, `Delete file “${m.name}”? Its ${n} document(s) are kept and appear on their own.`), { gefahr: true, ja: T('Löschen', 'امسح', 'Delete') })) loeschen(m);
+        const b = baum(m), n = (S.documents || []).filter(d => b.has(d.mappeId)).length, f = b.size - 1;
+        const zusatz = f ? T(` Die ${f} Hülle(n)/Hefter darin werden mit gelöscht.`, ` و${f} غلاف/دبّاسة جوّاته بينمسحوا معه.`, ` Its ${f} sleeve(s)/folder(s) are deleted too.`) : '';
+        if (await ohFrage(T(`„${m.name}“ löschen?${zusatz} Die ${n} Dokument(e) bleiben erhalten und stehen danach unter „Nicht abgelegt“.`, `بدك تمسح «${m.name}»؟${zusatz} المستندات (${n}) ما بتنمسح، بتطلع تحت «مش محطوط بملف».`, `Delete “${m.name}”?${zusatz} The ${n} document(s) are kept and appear under “Not filed”.`), { gefahr: true, ja: T('Löschen', 'امسح', 'Delete') })) loeschen(m);
   }
   function verschiebenNach(d) {
-    const opts = [{ v: '', l: '— ' + T('keine Ablage', 'بلا ملف', 'no file') + ' —' }, ...byPerson(M()).slice().sort((a, b) => a.name.localeCompare(b.name, 'de')).map(m => ({ v: m.id, l: ART[m.art] + ' · ' + m.name }))];
+    const opts = [{ v: '', l: '— ' + T('nicht abgelegt', 'مش محطوط بملف', 'not filed') + ' —' }];
+    for (const o of sortiert(byPerson(M()).filter(oben))) { opts.push({ v: o.id, l: o.name + ' (' + ART[o.art] + ')' }); if (o.art === 'ordner') for (const k of sortiert(kinder(o.id))) opts.push({ v: k.id, l: o.name + ' › ' + k.name + ' (' + ART[k.art] + ')' }); }
     openForm({ title: T('Verschieben nach', 'نقل إلى', 'Move to') + ' …', data: { mappeId: d.mappeId || '' }, saveLabel: T('Verschieben', 'انقل', 'Move'),
       fields: [{ k: 'mappeId', l: T('Ablage', 'الملف', 'File'), t: 'select', o: opts }], onSave: v => setTimeout(() => verschieben(d.id, v.mappeId), 0) });
   }
@@ -190,7 +215,9 @@
   }
   Object.assign(ACT, {
     ablNeu: () => mappeForm(null),
-    ablZurueck: () => { UI.mappe = ''; render(); },
+    ablZurueck: () => { const m = mappe(UI.mappe); UI.mappe = m && m.art !== 'ordner' && mappe(m.parentId) ? m.parentId : ''; render(); },
+    ablGehe: d => { UI.mappe = d.id || ''; render(); },
+    ablNeuFach: () => { const m = mappe(UI.mappe); if (m && m.art === 'ordner') mappeForm(null, { parentId: m.id, art: 'huelle' }); },
     ablAnsicht: d => { localStorage.setItem('oh-ablage', d.id); render(); }
   });
   window.ohAblage = { verschieben, menue, vorschau }; // für Tests
@@ -212,6 +239,8 @@
   st.textContent = `
 .ablcard{padding:14px 16px 16px}
 .ablkopf{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.ablkopf .sp{flex:1}.ablh{margin:0;display:flex;align-items:center;gap:8px}
+.ablpfad{font-size:14px;color:var(--muted)}.ablpfad a{color:inherit}.ablpfad b{color:var(--ink)}
+.ablunter{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:18px 2px 10px}.ablkopf+.ablunter{margin-top:4px}
 .ablseg{margin-inline-end:6px}
 .ablgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px}
 .ablk{cursor:pointer;border-radius:14px;outline:none;min-width:0}
