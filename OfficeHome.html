@@ -3921,7 +3921,7 @@ AFTER.calendar = () => { if (gConnected() && (!calCfg().gLastSync || Date.now() 
 
 // ---------- Erinnerungen ----------
 let remTimer = null;
-function remSoon(){ clearTimeout(remTimer); remTimer = setTimeout(() => { schedReminders(); if (gConnected() && (S.events || []).some(e => e.gDirty)) gSyncSoon(); }, 2500); }
+function remSoon(){ clearTimeout(remTimer); remTimer = setTimeout(() => { schedReminders(); if (gConnected() && ((S.events || []).some(e => e.gDirty) || (S.dpSchichten || []).some(e => e.gDirty) || (S.dpGDel || []).length)) gSyncSoon(); }, 2500); }
 function schedReminders(){
   if (!(DESKTOP || MOBIL) || !window.officeHome.remindSet) return;
   if (MODE === 'demo') return window.officeHome.remindSet([]);
@@ -4001,6 +4001,7 @@ async function gSync(manual){
     }
     S.events = S.events.filter(e => !(e.googleId && !e.gDirty && e.date >= from && e.date <= to && !seen.has(e.googleId)));
     calCfg().gLastSync = new Date().toISOString(); save();
+    if (window.dpGSync) window.dpGSync(false); // Dienstplan-Kalender (dienstplan.js)
     if (manual) toast('Google Kalender abgeglichen');
   } catch (err) { GS.msg = err.message; if (manual) alert('Abgleich mit Google fehlgeschlagen: ' + err.message); await gRefreshStatus(); }
   finally { GS.busy = false; if (parseHash().route === 'calendar') render(); else calChipUpd(); }
@@ -4407,6 +4408,7 @@ function initBuero(){
 <script src="einrichtung.js"></script>
 <script src="system.js"></script>
 <script src="kontoauszug.js"></script>
+<script src="dienstplan.js"></script>
 <script src="sync.js"></script>
 </body>
 </html>

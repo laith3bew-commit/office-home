@@ -90,6 +90,7 @@ contextBridge.exposeInMainWorld('officeHome', {
   gKalender: () => ipcRenderer.invoke('oh:gKalender'),
   gKalenderSetzen: (id, name) => ipcRenderer.invoke('oh:gKalenderSetzen', id, name),
   gMove: (id, von, nach) => ipcRenderer.invoke('oh:gMove', id, von, nach),
+  gDp: (art, a) => ipcRenderer.invoke('oh:gDp', art, a),
   remindSet: (list) => ipcRenderer.invoke('oh:remindSet', list),
   bgGet: () => ipcRenderer.invoke('oh:bgGet'),
   bgSet: (v) => ipcRenderer.invoke('oh:bgSet', v),

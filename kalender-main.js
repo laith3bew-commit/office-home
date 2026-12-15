@@ -175,7 +175,8 @@ Zahlen mit Punkt als Dezimaltrenner, ohne Tausenderpunkte und ohne Währung.`;
   // drive.file: nur Dateien, die Home Office selbst anlegt (Vollmacht-Freigabe)
   // drive.appdata (2.21): versteckter App-Ordner für die verschlüsselte Synchronisation mit Handy/Tablet
   // calendarlist.readonly: nur die Liste der Kalender lesen, damit der Kalender „Home Office“ gewählt werden kann
-  const SCOPE = 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.appdata';
+  // calendar.app.created (2.23): eigene Dienstplan-Kalender anlegen und mit der Familie teilen (nur von Home Office angelegte Kalender)
+  const SCOPE = 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.appdata';
   let gToken = null; // {access, exp}
   const gClient = () => { const s = secrets(); return { id: s.gClientId || '', secret: s.gClientSecret || '', refresh: s.gRefresh || '' }; };
   // Zielkalender: gewählt (prefs.gCalId) oder der Hauptkalender des Kontos
@@ -184,7 +185,7 @@ Zahlen mit Punkt als Dezimaltrenner, ohne Tausenderpunkte und ohne Währung.`;
 
   ipcMain.handle('oh:gStatus', () => { const c = gClient(); const p = readJson('oh-prefs.json', {});
     return { hasClient: !!(c.id && c.secret), connected: !!c.refresh, email: p.gEmail || '', drive: !!c.refresh && /drive\.file/.test(p.gScope || ''),
-      liste: !!c.refresh && /calendarlist/.test(p.gScope || ''), appdata: !!c.refresh && /drive\.appdata/.test(p.gScope || ''), calId: p.gCalId || 'primary', calName: p.gCalName || '' }; });
+      liste: !!c.refresh && /calendarlist/.test(p.gScope || ''), dienst: !!c.refresh && /calendar\.app\.created/.test(p.gScope || ''), appdata: !!c.refresh && /drive\.appdata/.test(p.gScope || ''), calId: p.gCalId || 'primary', calName: p.gCalName || '' }; });
   // Alle Kalender, in die geschrieben werden darf (Besitzer/Bearbeiter)
   ipcMain.handle('oh:gKalender', async () => {
     try { const j = await gApi('GET', '/users/me/calendarList', null, { minAccessRole: 'writer', maxResults: '250' });
@@ -277,6 +278,42 @@ Zahlen mit Punkt als Dezimaltrenner, ohne Tausenderpunkte und ohne Währung.`;
   ipcMain.handle('oh:gUpsert', async (e, ev, googleId) => {
     try { const j = googleId ? await gApi('PATCH', evPfad(googleId), ev) : await gApi('POST', evPfad(), ev); return { ok: true, id: j.id, updated: j.updated }; }
     catch (err) { return { ok: false, message: errText(err) }; }
+  });
+  // ---------- Dienstplan (2.23): je Person ein eigener Google-Kalender ----------
+  // Nur Kalender-IDs, die Home Office selbst angelegt hat bzw. die in den Daten stehen; keine freien Pfade.
+  const calOk = id => typeof id === 'string' && /^[\w.@-]{3,200}$/.test(id) && id !== 'primary';
+  const evDp = (cal, id) => '/calendars/' + encodeURIComponent(cal) + '/events' + (id ? '/' + encodeURIComponent(id) : '');
+  ipcMain.handle('oh:gDp', async (e, art, a) => {
+    a = a || {};
+    try {
+      if (art === 'qr') return { ok: true, bild: await require('qrcode').toDataURL(String(a.text || ''), { margin: 2, width: 420, errorCorrectionLevel: 'M' }) };
+      if (art === 'anlegen') { const j = await gApi('POST', '/calendars', { summary: String(a.name || 'Dienstplan').slice(0, 120), timeZone: 'Europe/Berlin', description: 'Dienstplan aus Home Office' }); return { ok: true, id: j.id }; }
+      if (!calOk(a.cal)) return { ok: false, message: 'Ungültiger Kalender.' };
+      if (art === 'pruefen') { const j = await gApi('GET', '/calendars/' + encodeURIComponent(a.cal)); return { ok: true, name: j.summary || '' }; }
+      if (art === 'teilen') {
+        const mail = String(a.email || '').trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return { ok: false, message: 'Bitte eine gültige E-Mail-Adresse eingeben.' };
+        await gApi('POST', '/calendars/' + encodeURIComponent(a.cal) + '/acl', { role: 'writer', scope: { type: 'user', value: mail } }, { sendNotifications: 'true' });
+        return { ok: true };
+      }
+      if (art === 'freigaben') { const j = await gApi('GET', '/calendars/' + encodeURIComponent(a.cal) + '/acl');
+        return { ok: true, items: (j.items || []).filter(x => x.scope && x.scope.type === 'user' && x.role !== 'owner').map(x => ({ id: x.id, email: x.scope.value, rolle: x.role })) }; }
+      if (art === 'entziehen') { if (typeof a.id !== 'string' || !/^user:/.test(a.id)) return { ok: false, message: 'Ungültige Freigabe.' }; await gApi('DELETE', '/calendars/' + encodeURIComponent(a.cal) + '/acl/' + encodeURIComponent(a.id)); return { ok: true }; }
+      if (art === 'liste') {
+        const items = []; let pageToken = '';
+        for (let i = 0; i < 20; i++) {
+          const q = { timeMin: a.von, timeMax: a.bis, singleEvents: 'true', showDeleted: 'false', maxResults: '250' }; if (pageToken) q.pageToken = pageToken;
+          const j = await gApi('GET', evDp(a.cal), null, q); items.push(...(j.items || [])); pageToken = j.nextPageToken || ''; if (!pageToken) break;
+        }
+        return { ok: true, items };
+      }
+      if (art === 'upsert') { const j = a.id ? await gApi('PATCH', evDp(a.cal, a.id), a.ev) : await gApi('POST', evDp(a.cal), a.ev); return { ok: true, id: j.id, updated: j.updated }; }
+      if (art === 'loeschen') { await gApi('DELETE', evDp(a.cal, a.id)); return { ok: true }; }
+      return { ok: false, message: 'Unbekannte Aktion.' };
+    } catch (err) {
+      const m = errText(err);
+      return { ok: false, message: /insufficient|scope|forbidden/i.test(m) && /anlegen|teilen|freigaben/.test(art) ? 'Für den Dienstplan bitte Google einmal trennen und neu verbinden (neue Berechtigung).' : m, nichtDa: /not found|404/i.test(m) };
+    }
   });
   ipcMain.handle('oh:gDelete', async (e, googleId) => {
     try { await gApi('DELETE', evPfad(googleId)); return { ok: true }; }
