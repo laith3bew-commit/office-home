@@ -905,5 +905,6 @@ setInterval(() => { const jetzt = performance.now(); if (jetzt - simVorher < 300
 window.BUERO = { leute, demoSchritt, morgenbesprechung, gibAufgabe, holePost, setzeKamera: (a, p, r, x, z) => { az = a; pol = p; zielRad = rad = r; if (x !== undefined) { ZIEL.set(x, 0, z); camBlick.copy(ZIEL); } ruheSeit = performance.now() / 1000 + 9999; }, fluss: (a, b) => fluss(L_(a), L_(b), L_(a).kleid), sag: (id, t) => sag(L_(id), t, 30, true) };
 })();
 </script>
+<script src="schalter.js"></script>
 </body>
 </html>

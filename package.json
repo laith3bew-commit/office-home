@@ -31,6 +31,7 @@
       "kontoauszug.js",
       "dienstplan.js",
       "ablage.js",
+      "schalter.js",
       "sync.js",
       "sync-main.js",
       "command.js",
