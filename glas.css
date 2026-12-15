@@ -64,6 +64,8 @@
 /* Schwebende Fenster: fast deckend, damit nichts durchscheint */
 :root[data-look=glas] .modal,:root[data-look=glas] #mzPanel,:root[data-look=glas] #cmdPanel,:root[data-look=glas] .ohsbox{background:var(--glas-fest);border:1px solid var(--glas-rand);backdrop-filter:var(--glas-blur);box-shadow:0 30px 80px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.14)}
 :root[data-look=glas] .modal .card,:root[data-look=glas] #mzPanel .card{background:rgba(255,255,255,.05);backdrop-filter:none;box-shadow:none}
+/* 2.20.1: .modal dient in Karten nur als Formularhülle (E-Mail-Konto, Einstellungen) – dort ohne eigenen Rahmen, Fläche und Einblendung */
+:root[data-look=glas] .card .modal{background:none;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;animation:none}
 :root[data-look=glas] .modal-bg{background:rgba(5,8,14,.55);backdrop-filter:blur(6px)}
 :root[data-look=glas] .modal{animation:glasAuf .42s var(--rein) both}
 

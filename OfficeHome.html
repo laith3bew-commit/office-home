@@ -78,14 +78,14 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .side svg.i{--icon-dot:#A9B8CA} .btn.pri svg.i{--icon-dot:var(--focus)}
 /* Hauptbereich */
 .mainwrap{display:flex;flex-direction:column;min-width:0;height:100vh}
-.top{display:flex;align-items:center;gap:12px;padding:12px 28px;background:var(--bg);border-bottom:1px solid var(--line)}
-.pills{display:flex;gap:6px;flex-wrap:wrap}
+.top{display:flex;align-items:center;flex-wrap:wrap;row-gap:8px;gap:12px;padding:12px 28px;background:var(--bg);border-bottom:1px solid var(--line)}
+.pills{display:flex;gap:6px;flex-wrap:nowrap;flex:none}
 .pill{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:5px 14px;cursor:pointer;display:flex;align-items:center;gap:6px;color:var(--ink);font-weight:500}
 .pill:hover{border-color:var(--ink)}
 .pill.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
-.search{margin-left:auto;position:relative}
-.search input{width:280px;padding:8px 14px 8px 36px;border:1px solid var(--line);border-radius:999px;background:var(--panel)}
+.search{margin-left:auto;position:relative;flex:0 1 280px;min-width:150px}
+.search input{width:100%;padding:8px 14px 8px 36px;border:1px solid var(--line);border-radius:999px;background:var(--panel)}
 .search svg{position:absolute;left:12px;top:9px;width:16px;height:16px;color:var(--muted)}
 main{flex:1;overflow-y:auto;padding:28px 28px 60px;background-image:radial-gradient(circle,var(--dotgrid) 1px,transparent 1.6px);background-size:24px 24px}
 h1{font-family:var(--hand);font-weight:300;font-size:34px;line-height:1.15;margin:0 0 2px;letter-spacing:0;display:flex;align-items:center;gap:10px}
@@ -93,6 +93,8 @@ h1 svg.i{width:24px;height:24px}
 .sub{color:var(--muted);margin:0 0 20px}
 .head{display:flex;align-items:flex-end;gap:10px;margin-bottom:20px;flex-wrap:wrap}
 .head .grow{flex:1}
+/* 2.20.1: breite Tabellen bei schmalem Fenster in der Karte scrollen statt herausragen */
+.card:has(> table.t),.card:has(> .tw > table.t){overflow-x:auto}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;margin-bottom:16px;box-shadow:var(--shadow)}
 .card h3{margin:0 0 14px;font-size:11.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:8px}
 .card h3 .r{margin-left:auto;font-weight:500;font-size:12.5px;letter-spacing:0;text-transform:none}
@@ -164,6 +166,7 @@ select,input,textarea{font:inherit;color:var(--ink)}
 .modal-bg{position:fixed;inset:0;background:rgba(11,18,32,.5);backdrop-filter:blur(2px);display:grid;place-items:center;z-index:960;padding:20px}
 .modal{background:var(--panel);color:var(--ink);border-radius:24px;width:min(720px,100%);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(11,18,32,.35)}
 .modal h3{margin:0;padding:18px 22px 12px;border-bottom:1px solid var(--line);font-family:var(--hand);font-weight:400;font-size:26px;letter-spacing:0;text-transform:none;color:var(--ink)}
+.card .modal{background:none;border:0;border-radius:0;box-shadow:none}
 .modal form{padding:16px 22px;overflow-y:auto;display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
 .modal .acts{display:flex;gap:8px;padding:12px 22px;border-top:1px solid var(--line)}
 .modal .acts .sp{flex:1}
@@ -324,6 +327,7 @@ html[dir=rtl] .langsw button{font-family:'Manrope','IBM Plex Sans Arabic',sans-s
 .modesw button{border:0;background:transparent;padding:5px 14px;border-radius:999px;font:inherit;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer}
 .modesw button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .modesw.demo button.on{background:var(--accent2);color:var(--on-accent)}
+@media (max-width:1600px){.demolbl{display:none}}
 .demotag{font-size:12px;font-weight:700;color:var(--ink);background:var(--accent-soft);border:1px dashed var(--accent2);padding:4px 6px 4px 10px;border-radius:999px;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 body.is-demo .mainwrap{box-shadow:inset 0 4px 0 var(--accent2)}
 .vbox{max-width:620px} .reckey{font:600 22px/1.4 Consolas,monospace;letter-spacing:2px;text-align:center;padding:16px;border:2px dashed var(--accent2);border-radius:16px;background:var(--accent-soft);margin:10px 0;user-select:all}
@@ -1890,7 +1894,7 @@ VIEWS.case = id => {
         <div class="list">${docs.map(d => `<div class="row"><div class="grow"><a href="#" data-act="openDoc" data-id="${d.id}" class="trunc" style="display:block">${esc(d.title)}</a><span class="small muted">${esc(d.category || '')} · ${fmtDate(d.date)}</span></div>${d.deadline ? dueBadge(d.deadline) : ''}</div>`).join('') || '<div class="muted small">Keine Dokumente.</div>'}</div></div>
       <div class="card"><h3>${icon('mail')}Briefe</h3><div class="list">${letters.map(l => `<div class="row"><div class="grow"><a href="#/brief/${l.id}" class="trunc" style="display:block">${esc(letterSubject(l))}</a><span class="small muted">${fmtDate(l.date)}${l.shipping ? ' · ' + esc(l.shipping) : ''}</span></div></div>`).join('') || '<div class="muted small">Noch keine Briefe.</div>'}</div></div>
       <div class="card"><h3>Verlauf / Notizen</h3>
-        <div style="display:flex;gap:8px;margin-bottom:10px"><input type="date" id="logDate" value="${today()}" style="padding:6px;border:1px solid var(--line);border-radius:8px"><input id="logText" placeholder="z. B. Anruf beim Sachbearbeiter, Ergebnis …" style="flex:1;padding:7px 10px;border:1px solid var(--line);border-radius:8px"><button class="btn" data-act="addLog" data-id="${c.id}">Eintragen</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><input type="date" id="logDate" value="${today()}" style="padding:6px;border:1px solid var(--line);border-radius:8px"><input id="logText" placeholder="z. B. Anruf beim Sachbearbeiter, Ergebnis …" style="flex:1;min-width:180px;padding:7px 10px;border:1px solid var(--line);border-radius:8px"><button class="btn" data-act="addLog" data-id="${c.id}">Eintragen</button></div>
         <div class="list">${[...(c.log || [])].sort((a, b) => b.date.localeCompare(a.date)).map(l => `<div class="row"><span class="small muted" style="width:80px">${fmtDate(l.date)}</span><div class="grow" style="white-space:pre-wrap">${esc(l.text)}</div><button class="btn ghost sm" data-act="delLog" data-id="${c.id}" data-sid="${l.id}">${icon('loeschen')}</button></div>`).join('')}</div></div>
     </div>
   </div>`;
@@ -2044,7 +2048,7 @@ VIEWS.contacts = () => {
   const nPriv = S.contacts.filter(isPrivate).length;
   const tab = (v, l, n) => `<button class="btn sm ${UI.contactKind === v ? 'pri' : ''}" data-act="ckind" data-id="${v}">${l} (${n})</button>`;
   return `<div class="head"><div class="grow"><h1>Adressbuch</h1><p class="sub" style="margin:0">Behörden, Firmen und Privatpersonen – als Empfänger oder Absender für Briefe.</p></div><button class="btn pri" data-act="newContact">${icon('plus')}Neuer Kontakt</button></div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">${tab('', 'Alle', S.contacts.length)}${tab('beh', 'Behörden & Firmen', S.contacts.length - nPriv)}${tab('priv', 'Privatpersonen', nPriv)}
+  <div class="filters" style="margin-bottom:10px">${tab('', 'Alle', S.contacts.length)}${tab('beh', 'Behörden & Firmen', S.contacts.length - nPriv)}${tab('priv', 'Privatpersonen', nPriv)}
     <span style="flex:1"></span><input id="contactQ" placeholder="Name, Ort, Telefon …" value="${esc(UI.contactQ)}" style="max-width:260px"></div>
   <div class="card" style="padding:6px 8px">${list.length ? `<table class="t"><tr><th>Name</th><th>Abteilung</th><th>Anschrift</th><th>Telefon</th><th>E-Mail</th><th></th></tr>
   ${list.map(c => `<tr class="click" data-act="editContact" data-id="${c.id}"><td><b>${esc(isPrivate(c) && c.salutation && c.salutation !== '—' ? c.salutation + ' ' + c.name : c.name)}</b>${isPrivate(c) ? ' <span class="small muted">· privat</span>' : ''}${c.contactPerson ? `<div class="small muted">${esc(c.contactPerson)}</div>` : ''}</td><td>${esc(c.department || '')}</td><td class="small">${esc(addrOneLine(c))}</td><td class="small">${esc(c.phone || '')}</td><td class="small">${esc(c.email || '')}</td>
@@ -2060,7 +2064,7 @@ VIEWS.letters = () => {
   const list = byPerson(S.letters).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
   return `<div class="head"><div class="grow"><h1>Brief schreiben</h1><p class="sub" style="margin:0">Briefe nach DIN 5008 mit fertigen Vorlagen – Daten, Unterschrift und Vollmachtshinweis werden automatisch eingesetzt.</p></div><a class="btn pri" href="#/brief/new">${icon('plus')}Neuer Brief</a></div>
   <div class="card"><h3>Mit Vorlage beginnen</h3>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><input id="tplQ" placeholder="Vorlage suchen … z. B. Kündigung, Widerspruch, Pflegegrad" style="flex:1;min-width:240px"><button class="btn pri" data-act="tplPick">${icon('vorlage')}Alle Vorlagen</button></div>
+    <div class="filters" style="margin-bottom:12px"><input id="tplQ" placeholder="Vorlage suchen … z. B. Kündigung, Widerspruch, Pflegegrad" style="flex:1;min-width:240px"><button class="btn pri" data-act="tplPick">${icon('vorlage')}Alle Vorlagen</button></div>
     <div class="tplcats">${TPL_CATS.map(k => { const n = tplCatIds(k).length; return n ? `<button class="tplcat" data-act="tplPick" data-id="${esc(k)}"><b>${esc(k)}</b><span>${n}</span></button>` : ''; }).join('')}</div></div>
   <div class="card" style="padding:6px 8px"><h3 style="padding:8px 10px 0">Gespeicherte Briefe</h3>${list.length ? `<table class="t"><tr><th>Datum</th><th>Betreff</th><th>Empfänger</th><th>Person</th><th>Versand</th><th></th></tr>
   ${list.map(l => `<tr class="click" data-go="#/brief/${l.id}"><td class="small">${fmtDate(l.date)}</td><td><b>${esc(letterSubject(l))}</b></td><td class="small">${esc((l.recipient || '').split('\n')[0])}</td><td>${personChip(l.personId)}</td><td class="small">${esc(l.shipping || '')}</td>
@@ -2999,7 +3003,7 @@ let MODE = 'live';
 const stateKey = () => MODE === 'demo' ? 'demoState' : 'state';
 function modeSwitchHTML(){
   return `<div class="modesw ${MODE}"><button class="${MODE === 'live' ? 'on' : ''}" data-act="setMode" data-id="live" ${LIZ.aktiv ? '' : 'title="Erst nach der Aktivierung (Einstellungen → Allgemein → Aktivierung)"'}>${LIZ.aktiv ? '' : icon('schloss')}Live</button><button class="${MODE === 'demo' ? 'on' : ''}" data-act="setMode" data-id="demo">Demo</button></div>`
-    + (MODE === 'demo' ? `<span class="demotag">DEMO-MODUS · Beispieldaten <button class="btn sm" data-act="demoReset">${icon('update')}Neu erzeugen</button><button class="btn sm pri" data-act="demoAufgabe">${icon('alle')}Aufgabe probieren</button></span>` : '');
+    + (MODE === 'demo' ? `<span class="demotag"><span class="demolbl">DEMO-MODUS · Beispieldaten</span> <button class="btn sm" data-act="demoReset">${icon('update')}Neu erzeugen</button><button class="btn sm pri" data-act="demoAufgabe">${icon('alle')}Aufgabe probieren</button></span>` : '');
 }
 // ---------- Aktivierung: ohne gültigen Schlüssel (ein Gerät) nur Demo-Modus ----------
 let LIZ = {aktiv:false, geraet:null};
