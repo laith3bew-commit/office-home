@@ -36,7 +36,9 @@
   async function koppelnMit(text) {
     kameraAus(); document.getElementById('mkCam')?.setAttribute('hidden', '');
     meldung(T('Verbinde mit dem Computer …', 'عم يتصل بالكمبيوتر …', 'Connecting to the computer …'));
-    const r = await M.koppeln(text, (document.getElementById('mkName') || {}).value);
+    const r = await M.koppeln(text, (document.getElementById('mkName') || {}).value,
+      () => meldung(T('Warte auf Bestätigung am Computer …', 'ناطر الموافقة عالكمبيوتر …', 'Waiting for confirmation on the computer …')));
+    if (!r.ok && r.abgelehnt) { meldung(T('Die Kopplung wurde am Computer abgelehnt.', 'انرفض الربط عالكمبيوتر.', 'The pairing was declined on the computer.'), true); const b = document.getElementById('mkScan'); if (b) b.disabled = false; return; }
     if (!r.ok) { meldung(T(r.message, r.message, r.message), true); const b = document.getElementById('mkScan'); if (b) b.disabled = false; return; }
     meldung(T(`Gekoppelt mit „${r.pcName}“. Daten werden geladen …`, `انربط مع «${r.pcName}». عم يحمّل البيانات …`, `Paired with “${r.pcName}”. Loading data …`));
     try { if (window.DB && DB.db) await DB.put('kv', 'mode', 'live'); } catch (x) {}
@@ -78,6 +80,44 @@
   const LEISTE = [['dashboard', 'dashboard', 'Übersicht', 'الرئيسية', 'Overview'], ['calendar', 'kalender', 'Kalender', 'الكاليندر', 'Calendar'], ['scan', 'scanner', 'Scannen', 'المسح', 'Scan'], ['finance', 'finanzen', 'Finanzen', 'المالية', 'Finances']];
   const route = () => (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || 'dashboard');
   const NAV_ZU = { case: 'cases', brief: 'letters' };
+  /* ---------- Rechte (2.24): Gerät mit Profil sieht nur freigegebene Bereiche, „Ansehen“ = ohne Ändern ---------- */
+  const ROUTE_BEREICH = { calendar: 'kalender', dienstplan: 'dienstplan', tasks: 'fristen', cases: 'vorgaenge', case: 'vorgaenge', documents: 'dokumente', letters: 'briefe', brief: 'briefe', finance: 'finanzen', assets: 'konten', contracts: 'vertraege', notes: 'notizen', contacts: 'adressbuch' };
+  function recht(r) {
+    const g = window.OH_GERAET; if (!g) return 'aendern';
+    if (r === 'dashboard' || r === 'settings') return 'aendern';
+    if (r === 'persons') return 'sehen';
+    if (r === 'scan') return (g.rechte || {}).dokumente === 'aendern' ? 'aendern' : 'aus';
+    const b = ROUTE_BEREICH[r]; return b ? ((g.rechte || {})[b] || 'aus') : 'aus';
+  }
+  window.ohMobilRecht = recht;
+  const nurLesen = () => recht(route()) === 'sehen';
+  function rechteAnwenden() {
+    const r = route();
+    if (recht(r) === 'aus') { location.hash = '#/dashboard'; return; }
+    document.documentElement.classList.toggle('mob-nurlesen', nurLesen());
+    document.querySelectorAll('#mobLeiste a[data-r]').forEach(a => { a.hidden = recht(a.dataset.r) === 'aus'; });
+  }
+  if (typeof window.openForm === 'function') {
+    const altForm = window.openForm;
+    window.openForm = function (o) {
+      if (nurLesen()) o = Object.assign({}, o, { onDelete: null, saveLabel: T('Schließen', 'سكّر', 'Close'), onSave: () => {} });
+      return altForm.call(this, o);
+    };
+  }
+  window.addEventListener('hashchange', rechteAnwenden);
+  window.addEventListener('oh-geraet-rechte', () => { rechteAnwenden(); document.getElementById('mobMehr')?.remove(); try { render(); } catch (x) {} });
+  // Ansehen: alles, was ändert, ausblenden und zusätzlich Klicks abfangen (falls ein Knopf ohne passende Klasse durchrutscht)
+  const AENDERN = /^(new|add|del|edit|toggle|dup|save|scan|auszug|ki|up|dpMal|calDone|calNew|ichHinzu|markeUpload)/;
+  document.addEventListener('click', ev => {
+    if (!nurLesen()) return;
+    const b = ev.target.closest('#main [data-act], #main input[type=checkbox]'); if (!b) return;
+    if (b.matches('input[type=checkbox]') || AENDERN.test(b.dataset.act || '')) { ev.preventDefault(); ev.stopImmediatePropagation(); if (typeof toast === 'function') toast(T('Nur ansehen – Ändern ist für dieses Gerät nicht freigegeben.', 'بس مشاهدة – التعديل مش مسموح لهالجهاز.', 'View only – changes are not allowed on this device.')); }
+  }, true);
+  const rst = document.createElement('style');
+  rst.textContent = `#mobLeiste a[hidden]{display:none!important}
+.mob-nurlesen #main .head .btn.pri,.mob-nurlesen #main a.btn[href="#/dienstplan"],${['new', 'add', 'del', 'edit', 'toggle', 'dup', 'save', 'scan', 'auszug', 'dpMal', 'calDone', 'calNew', 'markeUpload'].map(x => `.mob-nurlesen #main [data-act^="${x}"]`).join(',')}{display:none!important}
+.mob-nurlesen #main input[type=checkbox]{pointer-events:none;opacity:.55}`;
+  document.head.appendChild(rst);
   // Leon: Auf dem Handy gibt es keine eigenen Einstellungen – alles kommt vom Computer. Sichtbar bleibt nur Kopplung & Synchronisation.
   function einstellungenNurSync() {
     VIEWS.settings = () => `<div class="head"><div class="grow"><h1>Einstellungen</h1></div></div>
@@ -210,7 +250,7 @@
   function mehr() {
     const alt = document.getElementById('mobMehr'); if (alt) return alt.remove();
     const nav = (window.NAV || (typeof NAV !== 'undefined' ? NAV : [])), drin = new Set(LEISTE.map(x => x[0]));
-    let h = ''; for (const x of nav) { if (x.grp) h += `<div class="mmgrp">${e(x.grp)}</div>`; else if (!drin.has(x.r)) h += `<a href="#/${x.r}">${ic(x.i)}<span>${e(x.l)}</span></a>`; }
+    let h = ''; for (const x of nav) { if (x.grp) h += `<div class="mmgrp">${e(x.grp)}</div>`; else if (!drin.has(x.r) && recht(x.r) !== 'aus') h += `<a href="#/${x.r}">${ic(x.i)}<span>${e(x.l)}</span></a>`; }
     const s = document.createElement('div'); s.id = 'mobMehr';
     s.innerHTML = `<div class="mmbox"><span class="mmgriff"></span>${h.replace(/(<div class="mmgrp">[^<]*<\/div>)(?=<div class="mmgrp">|$)/g, '')}</div>`;
     s.addEventListener('click', ev => { if (ev.target === s || ev.target.closest('a')) s.remove(); });
@@ -250,7 +290,7 @@
     if (!(await M.gekoppelt())) return schirmZeigen('koppeln');
     const L = await window.officeHome.lizenzStatus();
     if (!L.aktiv) return schirmZeigen('inaktiv', L.fehler);
-    const warten = () => { if (!window.OH_READY || !document.getElementById('main')) return setTimeout(warten, 300); einstellungenNurSync(); leisteBauen(); setTimeout(() => updPruefen(true), 8000); tabellenBeobachten(); erinnerungenStarten(); ziehen(); syncZeile(); setInterval(syncZeile, 1500); };
+    const warten = () => { if (!window.OH_READY || !document.getElementById('main')) return setTimeout(warten, 300); einstellungenNurSync(); leisteBauen(); rechteAnwenden(); setTimeout(() => updPruefen(true), 8000); tabellenBeobachten(); erinnerungenStarten(); ziehen(); syncZeile(); setInterval(syncZeile, 1500); };
     warten();
   }
   start();

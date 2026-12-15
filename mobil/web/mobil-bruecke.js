@@ -25,7 +25,12 @@
     del: async k => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
   };
   let P = null; // Kopplungspaket
-  const bereit = kv.get('kopplung').then(p => { P = p || null; return P; }).catch(() => null);
+  // 2.24: Geräte mit eigenem Schlüssel, Profil und Rechten (modus 'geraet'); ältere Kopplungen ohne modus = Vollzugriff über zustand.enc
+  const geraetModus = () => !!(P && P.modus === 'geraet');
+  const RL = 'oh-geraet-rechte';
+  function rechteMerken(r) { const alt = localStorage.getItem(RL) || ''; if (r) localStorage.setItem(RL, JSON.stringify(r)); else localStorage.removeItem(RL); window.OH_GERAET = r || null; if ((localStorage.getItem(RL) || '') !== alt) window.dispatchEvent(new Event('oh-geraet-rechte')); }
+  try { window.OH_GERAET = JSON.parse(localStorage.getItem(RL) || 'null'); } catch (e) { window.OH_GERAET = null; }
+  const bereit = kv.get('kopplung').then(p => { P = p || null; if (!geraetModus()) rechteMerken(null); return P; }).catch(() => null);
 
   /* ---------- Hilfen ---------- */
   const b64 = { zu: u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); },
@@ -40,12 +45,13 @@
   const MAGIC = enc.encode('OHS1');
   let schl = null; // {raw, id, key}
   async function schluessel() {
-    if (!P || !P.syncKey) throw new Error('Nicht gekoppelt.');
-    if (schl && schl.b64 === P.syncKey) return schl;
-    const raw = b64.von(P.syncKey);
+    const k64 = P && (P.modus === 'geraet' ? P.geraetKey : P.syncKey);
+    if (!k64) throw new Error('Nicht gekoppelt.');
+    if (schl && schl.b64 === k64) return schl;
+    const raw = b64.von(k64);
     const id = new Uint8Array(await crypto.subtle.digest('SHA-256', verbinde(enc.encode('oh-sync|'), raw))).subarray(0, 8);
     const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
-    return (schl = { b64: P.syncKey, id, key });
+    return (schl = { b64: k64, id, key });
   }
   async function verpacken(u8) {
     const k = await schluessel(), iv = crypto.getRandomValues(new Uint8Array(12));
@@ -127,25 +133,44 @@
   /* ---------- Kopplung ---------- */
   async function geraetId() { let id = await kv.get('geraetId'); if (!id) { id = 'm_' + b64.zu(crypto.getRandomValues(new Uint8Array(9))).replace(/[^A-Za-z0-9]/g, '').slice(0, 12); await kv.set('geraetId', id); } return id; }
   const istTablet = () => Math.min(screen.width, screen.height) >= 600;
+  async function hole(url) {
+    const H = nativ && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
+    if (H) { const r = await H.request({ url, method: 'GET', connectTimeout: 8000, readTimeout: 15000 }); return { status: r.status, json: typeof r.data === 'string' ? JSON.parse(r.data || '{}') : r.data || {} }; }
+    const r = await fetch(url, { cache: 'no-store' }); return { status: r.status, json: await r.json().catch(() => ({})) };
+  }
   async function post(url, daten) {
     const H = nativ && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
     if (H) { const r = await H.request({ url, method: 'POST', headers: { 'content-type': 'application/json' }, data: daten, connectTimeout: 8000, readTimeout: 20000 }); return { status: r.status, json: typeof r.data === 'string' ? JSON.parse(r.data || '{}') : r.data || {} }; }
     const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(daten) });
     return { status: r.status, json: await r.json().catch(() => ({})) };
   }
-  async function koppeln(text, name) {
+  async function koppeln(text, name, wartet) {
     const m = /^homeoffice:(https?:\/\/[^#\s]+)#([A-Za-z0-9_-]{40,})$/.exec(String(text || '').trim());
     if (!m) return { ok: false, message: 'Das ist kein Kopplungs-Code von Home Office.' };
     let r;
-    try { r = await post(m[1], { id: await geraetId(), name: String(name || (istTablet() ? 'Android-Tablet' : 'Android-Handy')).slice(0, 60), art: istTablet() ? 'tablet' : 'handy' }); }
+    try { r = await post(m[1], { v: 2, id: await geraetId(), name: String(name || (istTablet() ? 'Android-Tablet' : 'Android-Handy')).slice(0, 60), art: istTablet() ? 'tablet' : 'handy' }); }
     catch (e) { return { ok: false, message: 'Der Computer ist nicht erreichbar. Sind beide Geräte im selben WLAN?' }; }
     if (!r.json.ok) return { ok: false, message: r.json.message || ('Kopplung fehlgeschlagen (' + r.status + ').') };
+    // Warten, bis am Computer angenommen oder abgelehnt wurde (höchstens 10 Minuten)
+    if (r.json.warten) {
+      const u = new URL(m[1]); u.pathname = '/s'; u.searchParams.set('a', r.json.anfrage);
+      if (typeof wartet === 'function') wartet();
+      const ende = Date.now() + 10 * 60000; let fehlschlaege = 0;
+      for (;;) {
+        await new Promise(res => setTimeout(res, 2000));
+        if (Date.now() > ende) return { ok: false, message: 'Am Computer wurde nicht rechtzeitig entschieden. Bitte neu koppeln.' };
+        try { r = await hole(u.toString()); fehlschlaege = 0; } catch (e) { if (++fehlschlaege > 5) return { ok: false, message: 'Die Verbindung zum Computer ist abgebrochen.' }; continue; }
+        if (!r.json.ok) return { ok: false, abgelehnt: !!r.json.abgelehnt, message: r.json.message || 'Kopplung fehlgeschlagen.' };
+        if (!r.json.warten) break;
+      }
+    }
     try {
       const key = await crypto.subtle.importKey('raw', b64.von(m[2]), 'AES-GCM', false, ['decrypt']);
       const klar = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64.von(r.json.iv) }, key, verbinde(b64.von(r.json.daten), b64.von(r.json.tag)));
       const paket = JSON.parse(dec.decode(klar));
-      if (!paket.syncKey || !paket.geraet) throw new Error('unvollständig');
+      if (!(paket.syncKey || paket.geraetKey) || !paket.geraet) throw new Error('unvollständig');
       await kv.set('kopplung', paket); P = paket; schl = null;
+      if (paket.modus === 'geraet') rechteMerken({ profil: paket.profil, rechte: paket.rechte || {}, schluessel: !!paket.schluessel }); else rechteMerken(null);
       const spr = ['de', 'ar', 'en'].includes(paket.sprache) ? paket.sprache : 'de';
       localStorage.setItem('oh-lang', spr); localStorage.setItem('oh-lang-gewaehlt', '1'); localStorage.setItem('oh-neu-gesehen', VERSION);
       return { ok: true, pcName: paket.pcName };
@@ -153,8 +178,8 @@
   }
   // Entkoppeln: Gerät aus der Liste nehmen (wenn möglich) und die Kopie der Daten auf diesem Gerät löschen
   async function entkoppeln(amPcSchonWeg) {
-    if (!amPcSchonWeg) { try { const g = await geraeteLesen(); if (g.f) await schreiben('geraete.enc', await verpacken(enc.encode(JSON.stringify({ liste: g.liste.filter(x => x.id !== P.geraet.id) }))), g.f.id); } catch (e) {} }
-    await kv.del('kopplung'); P = null; schl = null;
+    if (!amPcSchonWeg && !geraetModus()) { try { const g = await geraeteLesen(); if (g.f) await schreiben('geraete.enc', await verpacken(enc.encode(JSON.stringify({ liste: g.liste.filter(x => x.id !== P.geraet.id) }))), g.f.id); } catch (e) {} }
+    await kv.del('kopplung'); P = null; schl = null; rechteMerken(null);
     await new Promise(res => { const r = indexedDB.deleteDatabase('officehome'); r.onsuccess = r.onerror = r.onblocked = () => res(); });
     location.hash = ''; location.reload();
   }
@@ -187,11 +212,18 @@
     lizenzStatus,
     setLang: ok, setTheme: ok, setAppName: ok,
     remindSet: liste => erinnerungenPlanen(liste),
-    syncStatus: async () => { await bereit; return { an: !!P, hatSchluessel: !!(P && P.syncKey), google: true, appdata: true, mobil: true, pcName: P ? P.pcName : '', geraet: P ? P.geraet : { id: '', name: '' }, zuletzt: (await kv.get('syncZuletzt')) || '' }; },
+    syncStatus: async () => { await bereit; return { an: !!P, hatSchluessel: !!(P && (P.syncKey || P.geraetKey)), google: true, appdata: true, mobil: true, modus: geraetModus() ? 'geraet' : 'voll', pcName: P ? P.pcName : '', geraet: P ? P.geraet : { id: '', name: '' }, zuletzt: (await kv.get('syncZuletzt')) || '' }; },
+    syncRechteMerken: async r => { rechteMerken(r); return { ok: true }; },
     syncEin: ok,
     syncHolen: async () => {
       try {
         await bereit; if (!P) return { ok: false, message: 'Nicht gekoppelt.' };
+        if (geraetModus()) {
+          const alle = await liste(), vor = 'g-' + P.geraet.id + '-', f = alle.find(x => x.name === 'fuer-' + P.geraet.id + '.enc');
+          if (!f) { setTimeout(() => entkoppeln(true), 2500); return { ok: false, message: 'Dieses Gerät wurde am Computer abgemeldet.' }; }
+          const dateien = alle.filter(x => x.name.startsWith(vor) && x.name.endsWith('.enc')).map(x => x.name.slice(vor.length, -4));
+          return { ok: true, vorhanden: true, version: String(f.version || f.modifiedTime), daten: dec.decode(await auspacken(await laden(f.id))), dateien };
+        }
         const alle = await liste(), z = alle.find(f => f.name === 'zustand.enc'), gf = alle.find(f => f.name === 'geraete.enc');
         if (gf) { const l = JSON.parse(dec.decode(await auspacken(await laden(gf.id)))).liste || []; if (!l.some(x => x.id === P.geraet.id)) { setTimeout(() => entkoppeln(true), 2500); return { ok: false, message: 'Dieses Gerät wurde am Computer abgemeldet.' }; } }
         const dateien = alle.filter(f => /^datei-/.test(f.name)).map(f => f.name.slice(6, -4));
@@ -201,6 +233,11 @@
     },
     syncSenden: async (json, basis) => {
       try {
+        if (geraetModus()) { // Änderungen des Geräts → von-<id>.enc (der Computer prüft die Rechte)
+          const n = 'von-' + P.geraet.id + '.enc', f = await finde(n);
+          await schreiben(n, await verpacken(enc.encode(String(json))), f && f.id); await kv.set('syncZuletzt', new Date().toISOString());
+          return { ok: true };
+        }
         const z = await finde('zustand.enc'), jetzt = z ? String(z.version || z.modifiedTime) : '';
         if (jetzt !== String(basis || '')) return { ok: false, veraltet: true };
         const r = await schreiben('zustand.enc', await verpacken(enc.encode(String(json))), z && z.id);
@@ -211,18 +248,18 @@
     syncDateiHoch: async (id, meta, buf) => {
       try {
         const kopf = enc.encode(JSON.stringify(meta || {})), l = new Uint8Array(4); new DataView(l.buffer).setUint32(0, kopf.length);
-        const f = await finde('datei-' + id + '.enc');
-        await schreiben('datei-' + id + '.enc', await verpacken(verbinde(l, kopf, new Uint8Array(buf))), f && f.id); return { ok: true };
+        const name = (geraetModus() ? 'g-' + P.geraet.id + '-' : 'datei-') + id + '.enc', f = await finde(name);
+        await schreiben(name, await verpacken(verbinde(l, kopf, new Uint8Array(buf))), f && f.id); return { ok: true };
       } catch (e) { return fehler(e); }
     },
     syncDateiRunter: async id => {
       try {
-        const f = await finde('datei-' + id + '.enc'); if (!f) return { ok: false, message: 'Datei nicht gefunden.' };
+        const f = await finde((geraetModus() ? 'g-' + P.geraet.id + '-' : 'datei-') + id + '.enc'); if (!f) return { ok: false, message: 'Datei nicht gefunden.' };
         const b = await auspacken(await laden(f.id)), n = new DataView(b.buffer, b.byteOffset).getUint32(0);
         return { ok: true, meta: JSON.parse(dec.decode(b.subarray(4, 4 + n))), buf: b.subarray(4 + n) };
       } catch (e) { return fehler(e); }
     },
-    syncGeraete: async () => { try { return { ok: true, liste: (await geraeteLesen()).liste }; } catch (e) { return fehler(e); } }
+    syncGeraete: async () => { if (geraetModus()) return { ok: true, liste: [] }; try { return { ok: true, liste: (await geraeteLesen()).liste }; } catch (e) { return fehler(e); } }
   };
-  window.ohMobil = { bereit, gekoppelt: () => bereit.then(() => !!P), paket: () => P, koppeln, entkoppeln, istTablet, nativ, test: !!TEST };
+  window.ohMobil = { bereit, geraetModus, gekoppelt: () => bereit.then(() => !!P), paket: () => P, koppeln, entkoppeln, istTablet, nativ, test: !!TEST };
 })();

@@ -135,22 +135,160 @@
     const hoch = [...lokal].filter(id => !dort.has(id)), runter = SY.st && SY.st.mobil ? [] : [...dort].filter(id => !lokal.has(id)); let n = 0;
     for (const id of hoch) {
       SY.schritt = T('Dateien hochladen', 'رفع الملفات', 'Uploading files') + ` ${++n}/${hoch.length}`; zeigen();
-      const v = await fileGet(id); if (!v) continue;
-      let meta, buf;
-      if (v.blob instanceof Blob) { meta = { art: 'blob', name: v.name || '', type: v.type || v.blob.type || '' }; buf = await v.blob.arrayBuffer(); }
-      else if (v instanceof Blob) { meta = { art: 'nurblob', type: v.type || '' }; buf = await v.arrayBuffer(); }
-      else { meta = { art: 'json' }; buf = new TextEncoder().encode(JSON.stringify(v)).buffer; }
-      const r = await OH.syncDateiHoch(id, meta, new Uint8Array(buf)); if (!r.ok) throw new Error(r.message);
+      const d = await dateiLesen(id); if (!d) continue;
+      const r = await OH.syncDateiHoch(id, d.meta, d.buf); if (!r.ok) throw new Error(r.message);
     }
     n = 0;
     for (const id of runter) {
       SY.schritt = T('Dateien laden', 'تنزيل الملفات', 'Downloading files') + ` ${++n}/${runter.length}`; zeigen();
       const r = await OH.syncDateiRunter(id); if (!r.ok) continue;
-      const m = r.meta || {};
-      if (m.art === 'json') await filePut(id, JSON.parse(new TextDecoder().decode(r.buf)));
-      else if (m.art === 'nurblob') await filePut(id, new Blob([r.buf], { type: m.type || '' }));
-      else await filePut(id, { blob: new Blob([r.buf], { type: m.type || '' }), name: m.name || '', type: m.type || '' });
+      await dateiSchreiben(id, r.meta, r.buf);
     }
+  }
+  async function dateiLesen(id) {
+    const v = await fileGet(id); if (!v) return null;
+    let meta, buf;
+    if (v.blob instanceof Blob) { meta = { art: 'blob', name: v.name || '', type: v.type || v.blob.type || '' }; buf = await v.blob.arrayBuffer(); }
+    else if (v instanceof Blob) { meta = { art: 'nurblob', type: v.type || '' }; buf = await v.arrayBuffer(); }
+    else { meta = { art: 'json' }; buf = new TextEncoder().encode(JSON.stringify(v)).buffer; }
+    return { meta, buf: new Uint8Array(buf) };
+  }
+  async function dateiSchreiben(id, meta, buf) {
+    const m = meta || {};
+    if (m.art === 'json') await filePut(id, JSON.parse(new TextDecoder().decode(buf)));
+    else if (m.art === 'nurblob') await filePut(id, new Blob([buf], { type: m.type || '' }));
+    else await filePut(id, { blob: new Blob([buf], { type: m.type || '' }), name: m.name || '', type: m.type || '' });
+  }
+
+  /* ---------- Geräte mit Profil und Rechten (2.24) ----------
+     Jedes neu gekoppelte Gerät bekommt eine gefilterte Fassung (fuer-<id>.enc, eigener Schlüssel): nur das Profil (eine Person oder alle)
+     und nur Bereiche mit Recht „sehen“ oder „aendern“. Änderungen schreibt das Gerät nach von-<id>.enc ({seq, ops}); der Computer übernimmt
+     nur Bereiche mit „aendern“ und nur Einträge des Profils, quittiert die seq und schickt die neue Fassung. */
+  const BEREICHE = [
+    ['kalender', ['events'], 'Kalender', 'التقويم', 'Calendar'], ['dienstplan', ['dpKalender', 'dpVorlagen', 'dpSchichten'], 'Dienstplan', 'الدوام', 'Shift plan'],
+    ['fristen', ['tasks'], 'Fristen & Aufgaben', 'المهل والمهام', 'Deadlines & tasks'], ['vorgaenge', ['cases'], 'Vorgänge', 'الملفات', 'Cases'],
+    ['dokumente', ['documents'], 'Dokumente', 'المستندات', 'Documents'], ['briefe', ['letters'], 'Briefe', 'الرسائل', 'Letters'],
+    ['finanzen', ['bookings'], 'Finanzen', 'المالية', 'Finances'], ['konten', ['assets'], 'Konten & Vermögen', 'الحسابات والأملاك', 'Accounts & assets'],
+    ['vertraege', ['contracts'], 'Verträge', 'العقود', 'Contracts'], ['notizen', ['notes'], 'Notizen', 'الملاحظات', 'Notes'], ['adressbuch', ['contacts'], 'Adressbuch', 'دفتر العناوين', 'Address book']];
+  const KEY_BEREICH = {}; for (const [b, keys] of BEREICHE) for (const k of keys) KEY_BEREICH[k] = b;
+  const GKEYS = BEREICHE.flatMap(x => x[1]);
+  const SET_GERAET = ['contractDays', 'dienstplan', 'eigen'];
+  const RECHTE_STD = { kalender: 'aendern', dienstplan: 'aendern', fristen: 'sehen' };
+  const profilKal = profil => new Set((S.dpKalender || []).filter(k => profil === 'alle' || k.personId === profil).map(k => k.id));
+  function gehoert(k, x, profil, kalIds) {
+    if (!x || profil === 'alle' || k === 'contacts') return true;
+    if (k === 'dpVorlagen' || k === 'dpSchichten') return kalIds.has(x.kalId);
+    return x.personId === profil;
+  }
+  function fassung(g) {
+    const profil = g.profil || 'alle', r = g.rechte || {}, kalIds = profilKal(profil);
+    const d = { persons: profil === 'alle' ? (S.persons || []) : (S.persons || []).filter(p => p.id === profil), settings: {} };
+    for (const [b, keys] of BEREICHE) if (r[b] === 'sehen' || r[b] === 'aendern') for (const k of keys) d[k] = (S[k] || []).filter(x => gehoert(k, x, profil, kalIds));
+    for (const k of SET_GERAET) if (S.settings[k] !== undefined) d.settings[k] = S.settings[k];
+    return d;
+  }
+  const fuerDoc = (g, quitt) => ({ v: 2, daten: fassung(g), rechte: g.rechte || {}, profil: g.profil || 'alle', schluessel: !!g.schluessel, quittiert: quitt || 0, anzeige: anzeigeHier() });
+  function vonGeraetAnwenden(g, ops) {
+    const profil = g.profil || 'alle', r = g.rechte || {}, aend = []; let n = 0, abgelehnt = 0;
+    for (const k of GKEYS) {
+      const o = ops[k]; if (!o) continue;
+      const kalIds = profilKal(profil), b = KEY_BEREICH[k], up = o.up || {}, del = Array.isArray(o.del) ? o.del : [];
+      if (r[b] !== 'aendern') { abgelehnt += Object.keys(up).length + del.length; continue; }
+      const L = S[k] = Array.isArray(S[k]) ? S[k] : [];
+      for (const [id, x] of Object.entries(up)) {
+        if (!x || typeof x !== 'object' || x.id !== id) { abgelehnt++; continue; }
+        const i = L.findIndex(y => y.id === id), alt = i >= 0 ? L[i] : null;
+        if (alt && !gehoert(k, alt, profil, kalIds)) { abgelehnt++; continue; }
+        const neu = Object.assign({}, x);
+        if (profil !== 'alle' && !['contacts', 'dpVorlagen', 'dpSchichten', 'dpKalender'].includes(k) && !neu.personId) neu.personId = profil;
+        if (!gehoert(k, neu, profil, kalIds)) { abgelehnt++; continue; }
+        if (alt && h(alt) === h(neu)) continue;
+        if (i >= 0) L[i] = neu; else L.push(neu);
+        n++; aend.push({ key: k, id, titel: titelVon(k, neu), art: alt ? 'geaendert' : 'neu' });
+      }
+      for (const id of del) {
+        const i = L.findIndex(y => y.id === id); if (i < 0) continue;
+        const alt = L[i]; if (!gehoert(k, alt, profil, kalIds)) { abgelehnt++; continue; }
+        // in Google angelegte Einträge dort ebenfalls entfernen (sonst holt der nächste Google-Abgleich sie zurück)
+        if (k === 'events' && alt.googleId) (S.gDeleted = S.gDeleted || []).push(alt.googleId);
+        if (k === 'dpSchichten' && alt.gId) { const kk = (S.dpKalender || []).find(x => x.id === alt.kalId); if (kk && kk.gCalId) (S.dpGDel = S.dpGDel || []).push({ id: uid(), cal: kk.gCalId, gid: alt.gId }); }
+        L.splice(i, 1); n++; aend.push({ key: k, id, titel: titelVon(k, alt), art: 'weg' });
+      }
+    }
+    return { n, abgelehnt, aend };
+  }
+  async function geraetDateien(g, daten) {
+    const r = g.rechte || {}; if (r.dokumente !== 'sehen' && r.dokumente !== 'aendern') return;
+    const R = await OH.syncGeraetDateien(g.id); if (!R.ok) return;
+    const dort = new Set(R.ids), lokal = new Set((await DB.tx('files', 'readonly', st => st.getAllKeys())) || []);
+    for (const d of daten.documents || []) {
+      if (!d.fileId) continue;
+      if (!dort.has(d.fileId) && lokal.has(d.fileId)) { const x = await dateiLesen(d.fileId); if (x) await OH.syncGeraetDateiHoch(g.id, d.fileId, x.meta, x.buf); }
+      else if (dort.has(d.fileId) && !lokal.has(d.fileId)) { const x = await OH.syncGeraetDateiRunter(g.id, d.fileId); if (x.ok) await dateiSchreiben(d.fileId, x.meta, x.buf); }
+    }
+  }
+  async function geraeteAbgleichen() {
+    if (!OH.syncGeraetHolen || SY.st.mobil) return;
+    if (SY.geraete === null) await geraeteLaden();
+    const lok = SY.lok; lok.geraeteSeq = lok.geraeteSeq || {}; lok.fuerHash = lok.fuerHash || {};
+    for (const g of (SY.geraete || []).filter(x => x.modus === 'geraet')) {
+      SY.schritt = T('Gerät ', 'الجهاز ', 'Device ') + g.name; zeigen();
+      const R = await OH.syncGeraetHolen(g.id); if (!R.ok) continue;
+      let quitt = lok.geraeteSeq[g.id] || 0;
+      if (R.vorhanden) {
+        let v = null; try { v = JSON.parse(R.daten); } catch (e) {}
+        if (v && (v.seq || 0) > quitt) {
+          const res = vonGeraetAnwenden(g, v.ops || {}); quitt = v.seq;
+          if (res.n) { save(); aenderungenMelden(res.aend, g.id); }
+          if (res.abgelehnt && window.ohMelden) window.ohMelden({ typ: 'system', title: T(`${res.abgelehnt} Änderung(en) von „${g.name}“ abgelehnt`, `${res.abgelehnt} تعديل من «${g.name}» انرفض`, `${res.abgelehnt} change(s) from “${g.name}” rejected`), lines: [T('Für diesen Bereich oder diese Person hat das Gerät kein Recht zum Bearbeiten. Auf dem Gerät wird der alte Stand wiederhergestellt.', 'هالجهاز ما إله صلاحية تعديل بهالقسم أو لهالشخص. رح يرجع الوضع القديم عالجهاز.', 'The device has no edit right for this area or person. The old state is restored on the device.')], link: '#/settings?tab=sync', key: 'sync-abgelehnt-' + g.id + '-' + v.seq });
+        }
+      }
+      const doc = fuerDoc(g, quitt);
+      try { await geraetDateien(g, doc.daten); } catch (e) {}
+      const hh = h(doc);
+      if (hh !== lok.fuerHash[g.id]) { const w = await OH.syncGeraetSenden(g.id, JSON.stringify(Object.assign({ zeit: new Date().toISOString() }, doc))); if (w.ok) lok.fuerHash[g.id] = hh; }
+      lok.geraeteSeq[g.id] = quitt; lokSpeichern();
+    }
+  }
+
+  /* ---------- eingeschränktes Gerät (Handy/Tablet mit Profil) ---------- */
+  const gAbbild = d => { const o = {}; for (const k of GKEYS) { const m = o[k] = {}; for (const x of (d[k] || [])) if (x && x.id) m[x.id] = h(x); } return o; };
+  function ausstehend(basis, rechte) {
+    const ops = {}; if (!basis) return ops;
+    for (const [b, keys] of BEREICHE) {
+      if ((rechte || {})[b] !== 'aendern') continue;
+      for (const k of keys) {
+        const bm = basis[k] || {}, cur = Array.isArray(S[k]) ? S[k] : [], up = {}, drin = new Set();
+        for (const x of cur) { if (!x || !x.id) continue; drin.add(x.id); if (bm[x.id] !== h(x)) up[x.id] = x; }
+        const del = Object.keys(bm).filter(id => !drin.has(id));
+        if (Object.keys(up).length || del.length) ops[k] = { up, del };
+      }
+    }
+    return ops;
+  }
+  function opsAnwenden(d, ops) {
+    for (const [k, o] of Object.entries(ops)) {
+      const L = d[k] = Array.isArray(d[k]) ? d[k] : [];
+      for (const [id, x] of Object.entries(o.up || {})) { const i = L.findIndex(y => y.id === id); if (i >= 0) L[i] = x; else L.push(x); }
+      if ((o.del || []).length) d[k] = L.filter(y => !o.del.includes(y.id));
+    }
+  }
+  const geraetTeil = st => { const o = { persons: st.persons || [], settings: {} }; for (const k of GKEYS) o[k] = st[k] || []; for (const k of SET_GERAET) if (st.settings && st.settings[k] !== undefined) o.settings[k] = st.settings[k]; return o; };
+  async function geraetSync() {
+    const R = await OH.syncHolen(); if (!R.ok) throw Object.assign(new Error(R.message), { fremd: R.fremd });
+    const fuer = JSON.parse(R.daten || '{}'), lok = SY.lok;
+    const ops = ausstehend(lok.gbasis, fuer.rechte), hatOps = Object.keys(ops).length > 0;
+    if (hatOps) { const oh = h(ops); if (oh !== lok.gGesendet) { lok.gseq = (Number(lok.gseq) || 0) + 1; const w = await OH.syncSenden(JSON.stringify({ v: 2, seq: lok.gseq, ops }), ''); if (!w.ok) throw new Error(w.message); lok.gGesendet = oh; } }
+    const D = fuer.daten || {}, erg = JSON.parse(JSON.stringify(geraetTeil(D)));
+    if (hatOps && (fuer.quittiert || 0) < (lok.gseq || 0)) opsAnwenden(erg, ops); else lok.gGesendet = '';
+    if (h(geraetTeil(S)) !== h(erg)) {
+      for (const k of GKEYS) S[k] = erg[k]; S.persons = erg.persons; Object.assign(S.settings, erg.settings);
+      SY.lok.letzte = abbild(S); await DB.put('kv', stateKey(), S); neuZeichnen();
+    }
+    lok.gbasis = gAbbild(D); lokSpeichern();
+    if (OH.syncRechteMerken) await OH.syncRechteMerken({ profil: fuer.profil || 'alle', rechte: fuer.rechte || {}, schluessel: !!fuer.schluessel });
+    anzeigeUebernehmen(fuer.anzeige);
+    await dateienAbgleichen(R.dateien);
   }
 
   /* ---------- Ablauf ---------- */
@@ -161,7 +299,8 @@
     SY.laeuft = true; SY.fehler = ''; SY.schritt = T('Synchronisiere …', 'جاري التزامن …', 'Syncing …'); zeigen();
     try {
       verfolgen();
-      for (let versuch = 0; versuch < 4; versuch++) {
+      if (SY.st.mobil && SY.st.modus === 'geraet') { await geraetSync(); SY.zuletzt = Date.now(); SY.st.zuletzt = new Date().toISOString(); }
+      else for (let versuch = 0; versuch < 4; versuch++) {
         const R = await OH.syncHolen(); if (!R.ok) throw Object.assign(new Error(R.message), { fremd: R.fremd });
         const fern = R.vorhanden ? JSON.parse(R.daten) : null;
         const { out, konf, hier, dort, aend } = zusammen(fern);
@@ -181,6 +320,7 @@
         SY.zuletzt = Date.now(); SY.st.zuletzt = new Date().toISOString();
         break;
       }
+      if (!SY.st.mobil) await geraeteAbgleichen();
       if (manuell) toast(T('Synchronisiert', 'تمّ التزامن', 'Synced'));
     } catch (e) {
       SY.fehler = e.fremd ? T('Die Daten auf Google Drive gehören zu einem anderen Sync-Schlüssel.', 'البيانات على Google Drive تابعة لمفتاح تزامن مختلف.', 'The data on Google Drive belongs to a different sync key.') : String(e.message || e);
@@ -236,14 +376,16 @@
     const g = SY.geraete;
     const liste = !s.an ? '' : g === null ? `<p class="small muted">${T('Geräte werden geladen …', 'عم يحمّل الأجهزة …', 'Loading devices …')}</p>` :
       `<div class="sygeraet"><span class="bell" style="pointer-events:none">${icon('einstellungen')}</span><div class="grow"><b>${esc(s.geraet.name)}</b><div class="small muted">${T('Dieser Computer', 'هالكمبيوتر', 'This computer')}</div></div></div>` +
-      g.map(x => `<div class="sygeraet"><span class="bell" style="pointer-events:none">${icon('handy')}</span><div class="grow"><b>${esc(x.name)}</b><div class="small muted">${x.art === 'tablet' ? T('Tablet', 'تابلت', 'Tablet') : T('Handy', 'موبايل', 'Phone')} · ${T('gekoppelt am ', 'مربوط من ', 'paired on ')}${zeit(x.seit)}</div></div><button class="btn sm dan" data-act="syncAbmelden" data-id="${esc(x.id)}">${T('Abmelden', 'فصل', 'Remove')}</button></div>`).join('') +
+      g.map(x => `<div class="sygeraet"><span class="bell" style="pointer-events:none">${icon('handy')}</span><div class="grow"><b>${esc(x.name)}</b><div class="small muted">${x.art === 'tablet' ? T('Tablet', 'تابلت', 'Tablet') : T('Handy', 'موبايل', 'Phone')} · ${T('gekoppelt am ', 'مربوط من ', 'paired on ')}${zeit(x.seit)}</div>
+        <div class="small">${x.modus === 'geraet' ? `${T('Profil: ', 'البروفايل: ', 'Profile: ')}<b>${esc(profilName(x.profil))}</b> · ${rechteKurz(x.rechte)}${x.schluessel ? ' · ' + T('mit Schlüsseln', 'مع المفاتيح', 'with keys') : ''}` : `<span class="muted">${T('Vollzugriff (ältere Kopplung) – für Profil und Rechte neu koppeln.', 'وصول كامل (ربط قديم) – لتحديد البروفايل والصلاحيات اربطه من جديد.', 'Full access (older pairing) – pair again to set profile and rights.')}</span>`}</div></div>
+        ${x.modus === 'geraet' ? `<button class="btn sm" data-act="syncRechte" data-id="${esc(x.id)}">${T('Rechte ändern', 'تعديل الصلاحيات', 'Change rights')}</button>` : ''}<button class="btn sm dan" data-act="syncAbmelden" data-id="${esc(x.id)}">${T('Abmelden', 'فصل', 'Remove')}</button></div>`).join('') +
       (g.length ? '' : `<p class="small muted" style="margin:8px 0 0">${T('Noch kein Handy oder Tablet gekoppelt.', 'لسا ما في موبايل أو تابلت مربوط.', 'No phone or tablet paired yet.')}</p>`);
     const konf = (SY.lok && SY.lok.konflikte) || [];
     return `<div class="card"><h3>${icon('handy')}${T('Synchronisation mit Handy & Tablet', 'التزامن مع الموبايل والتابلت', 'Sync with phone & tablet')}</h3>${hinweis}
       <p class="small muted" style="margin-top:0">${T('Deine Daten liegen verschlüsselt im versteckten App-Ordner deines Google Drive. Google kann sie nicht lesen; der Schlüssel liegt nur auf deinen Geräten. Der Tresor wird nie übertragen.', 'بياناتك محفوظة مشفّرة بالمجلد المخفي بغوغل درايف تبعك. غوغل ما بيقدر يقراها، والمفتاح موجود بس على أجهزتك. الخزنة ما بتنبعت أبداً.', 'Your data is stored encrypted in the hidden app folder of your Google Drive. Google cannot read it; the key exists only on your devices. The vault is never transferred.')}</p>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="themesw">${[[1, T('Ein', 'شغّال', 'On')], [0, T('Aus', 'مطفي', 'Off')]].map(([v, l]) => `<button class="${!!s.an === !!v ? 'on' : ''}" data-act="syncSchalter" data-id="${v}" ${bereit || !v ? '' : 'disabled'}>${l}</button>`).join('')}</span>
       ${s.an ? `<button class="btn sm" data-act="syncJetzt" ${SY.laeuft ? 'disabled' : ''}>${icon('update')}${T('Jetzt synchronisieren', 'زامن هلق', 'Sync now')}</button>` : ''}<span class="small muted">${zust}</span></div></div>
-      ${s.an ? `<div class="card"><h3>${icon('handy')}${T('Geräte', 'الأجهزة', 'Devices')}</h3><p class="small muted" style="margin-top:0">${T('Bis zu zwei Android-Geräte (Handy und Tablet) nutzen denselben Aktivierungsschlüssel wie dieser Computer.', 'لحد جهازين أندرويد (موبايل وتابلت) بيستعملوا نفس مفتاح التفعيل تبع هالكمبيوتر.', 'Up to two Android devices (phone and tablet) use the same activation key as this computer.')}</p>
+      ${s.an ? `<div class="card"><h3>${icon('handy')}${T('Geräte', 'الأجهزة', 'Devices')}</h3><p class="small muted" style="margin-top:0">${T('Jedes Handy oder Tablet braucht deine Bestätigung. Du wählst dabei ein Profil und für jeden Bereich, was das Gerät sehen oder ändern darf. Es sieht nur, was du freigibst.', 'كل موبايل أو تابلت بدو موافقتك. بتختار بروفايل وبتحدد لكل قسم شو بيقدر الجهاز يشوف أو يعدّل. ما بيشوف غير يلي بتسمحله فيه.', 'Every phone or tablet needs your confirmation. You choose a profile and, for each area, what the device may see or change. It only sees what you allow.')}</p>
         ${liste}<div style="margin-top:12px"><button class="btn pri" data-act="syncKoppeln">${icon('qr')}${T('Handy / Tablet koppeln', 'ربط موبايل / تابلت', 'Pair phone / tablet')}</button></div>
         <p class="small muted" style="margin:12px 0 0">${T('Die Android-App gibt es auf der ', 'تطبيق الأندرويد موجود على ', 'Get the Android app from the ')}<a href="https://github.com/laith3bew-commit/office-home/releases/latest" target="_blank">${T('Download-Seite', 'صفحة التنزيل', 'download page')}</a>.</p></div>` : ''}
       ${konf.length ? `<div class="card"><h3>${icon('achtung')}${T('Gleichzeitige Änderungen', 'تعديلات بنفس الوقت', 'Simultaneous changes')}</h3><p class="small muted" style="margin-top:0">${T('Diese Einträge wurden auf zwei Geräten geändert. Behalten wurde die spätere Änderung – hier kannst du die andere Fassung zurückholen.', 'هالعناصر تغيّرت على جهازين. انحفظ التعديل الأحدث – من هون فيك ترجّع النسخة التانية.', 'These entries were changed on two devices. The later change was kept – here you can bring back the other version.')}</p>
@@ -256,6 +398,7 @@
     return `<div class="card"><h3>${icon('handy')}${T('Verbunden mit deinem Computer', 'مربوط مع الكمبيوتر تبعك', 'Connected to your computer')}</h3>
       <div class="sygeraet"><span class="bell" style="pointer-events:none">${icon('einstellungen')}</span><div class="grow"><b>${esc(s.pcName || '')}</b><div class="small muted">${T('Computer', 'الكمبيوتر', 'Computer')}</div></div></div>
       <div class="sygeraet"><span class="bell" style="pointer-events:none">${icon('handy')}</span><div class="grow"><b>${esc(s.geraet.name)}</b><div class="small muted">${T('Dieses Gerät', 'هالجهاز', 'This device')}</div></div></div>
+      ${window.OH_GERAET ? `<p class="small" style="margin-bottom:0">${T('Profil: ', 'البروفايل: ', 'Profile: ')}<b>${esc(profilName(window.OH_GERAET.profil))}</b><br><span class="muted">${rechteKurz(window.OH_GERAET.rechte)}</span></p>` : ''}
       <p class="small muted">${T('Deine Daten kommen verschlüsselt über dein Google Drive. Der Tresor bleibt am Computer.', 'بياناتك بتوصل مشفّرة عن طريق Google Drive تبعك. الخزنة بتضل عالكمبيوتر.', 'Your data arrives encrypted via your Google Drive. The vault stays on the computer.')}</p>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn sm" data-act="syncJetzt" ${SY.laeuft ? 'disabled' : ''}>${icon('update')}${T('Jetzt synchronisieren', 'زامن هلق', 'Sync now')}</button><span class="small muted">${zust}</span></div>
       <div style="margin-top:14px"><button class="btn sm dan" data-act="syncEntkoppeln">${T('Gerät entkoppeln', 'فصل هالجهاز', 'Unpair this device')}</button></div></div>
@@ -279,8 +422,14 @@
     syncJetzt: () => synchronisieren(true),
     async syncAbmelden(d) {
       const x = (SY.geraete || []).find(g => g.id === d.id); if (!x) return;
-      if (!(await ohFrage(T(`„${x.name}“ abmelden? Das Gerät wechselt beim nächsten Abgleich in den Demo-Modus.`, `بدك تفصل „${x.name}“؟ الجهاز رح يرجع لوضع التجربة بالتزامن الجاي.`, `Remove “${x.name}”? The device switches to demo mode at its next sync.`), { gefahr: true, ja: T('Abmelden', 'فصل', 'Remove') }))) return;
-      const r = await OH.syncGeraetAbmelden(d.id); if (!r.ok) return ohHinweis(r.message); geraeteLaden();
+      if (!(await ohFrage(T(`„${x.name}“ abmelden? Beim nächsten Abgleich werden die Daten auf dem Gerät gelöscht.`, `بدك تفصل „${x.name}“؟ بالتزامن الجاي بتنمسح البيانات عالجهاز.`, `Remove “${x.name}”? Its data is deleted on the device at its next sync.`), { gefahr: true, ja: T('Abmelden', 'فصل', 'Remove') }))) return;
+      const r = await OH.syncGeraetAbmelden(d.id); if (!r.ok) return ohHinweis(r.message);
+      if (SY.lok) { delete (SY.lok.geraeteSeq || {})[d.id]; delete (SY.lok.fuerHash || {})[d.id]; lokSpeichern(); } geraeteLaden();
+    },
+    syncRechte(d) {
+      const x = (SY.geraete || []).find(g => g.id === d.id); if (!x) return;
+      rechteFenster({ titel: T('Rechte ändern', 'تعديل الصلاحيات', 'Change rights') + ' · ' + x.name, g: x, knopf: T('Speichern', 'احفظ', 'Save'),
+        ok: async w => { const r = await OH.syncGeraetAendern(x.id, { profil: w.profil, rechte: w.rechte }); if (!r.ok) return ohHinweis(r.message); closeModal(); await geraeteLaden(); planen(300); toast(T('Rechte gespeichert', 'انحفظت الصلاحيات', 'Rights saved')); } });
     },
     syncKoppeln: () => koppeln(''),
     async syncEntkoppeln() {
@@ -296,6 +445,59 @@
     },
     syncKonfliktWeg(d) { SY.lok.konflikte = (SY.lok.konflikte || []).filter(x => x.id !== d.id); lokSpeichern(); zeigen(); }
   });
+
+  /* ---------- Profil und Rechte (Annahme-Fenster, Rechte ändern) ---------- */
+  const pName = p => p ? (personName(p) || p.role || '') : '';
+  const profilName = id => { if (!id || id === 'alle') return T('Alle Personen', 'كل الأشخاص', 'All people'); const p = (S.persons || []).find(x => x.id === id); return p ? pName(p) : T('(gelöschte Person)', '(شخص محذوف)', '(deleted person)'); };
+  const RL = { aus: T('Ausgeblendet', 'مخفي', 'Hidden'), sehen: T('Ansehen', 'مشاهدة', 'View'), aendern: T('Bearbeiten', 'تعديل', 'Edit') };
+  function rechteKurz(r) { r = r || {}; const a = BEREICHE.filter(b => r[b[0]] === 'aendern').map(b => T(b[2], b[3], b[4])), s = BEREICHE.filter(b => r[b[0]] === 'sehen').map(b => T(b[2], b[3], b[4]));
+    return [a.length ? RL.aendern + ': ' + a.join(', ') : '', s.length ? RL.sehen + ': ' + s.join(', ') : ''].filter(Boolean).join(' · ') || T('nichts freigegeben', 'ما في شي مسموح', 'nothing shared'); }
+  function rechteFormHTML(g, mitSchluessel) {
+    const r = Object.assign({}, g.rechte || RECHTE_STD), profil = g.profil || ((S.persons || [])[0] || {}).id || 'alle';
+    return `<label class="small"><b>${T('Profil – wessen Daten sieht das Gerät?', 'البروفايل – بيانات مين بيشوف الجهاز؟', 'Profile – whose data does the device see?')}</b>
+        <select id="syProfil" style="margin-top:4px">${(S.persons || []).map(p => `<option value="${esc(p.id)}" ${p.id === profil ? 'selected' : ''}>${esc(pName(p))}${p.role && pName(p) !== p.role ? ' · ' + esc(p.role) : ''}</option>`).join('')}<option value="alle" ${profil === 'alle' ? 'selected' : ''}>${T('Alle Personen', 'كل الأشخاص', 'All people')}</option></select></label>
+      <table class="t syrechte" style="margin-top:12px"><tr><th>${T('Bereich', 'القسم', 'Area')}</th>${['aus', 'sehen', 'aendern'].map(w => `<th style="text-align:center">${RL[w]}</th>`).join('')}</tr>
+        ${BEREICHE.map(([b, , de, ar, en]) => `<tr><td>${T(de, ar, en)}</td>${['aus', 'sehen', 'aendern'].map(w => `<td style="text-align:center"><input type="radio" name="syr_${b}" value="${w}" ${(r[b] || 'aus') === w ? 'checked' : ''}></td>`).join('')}</tr>`).join('')}</table>
+      ${mitSchluessel ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input type="checkbox" id="sySchl" style="width:auto;margin-top:3px"><span><b>${T('Mit Schlüsseln (Google, Gemini, E-Mail)', 'مع المفاتيح (غوغل، Gemini، الإيميل)', 'With keys (Google, Gemini, e-mail)')}</b><br><span class="muted">${T('Nur für dein eigenes Gerät. Ohne Haken bekommt das Gerät nur einen Google-Zugang für den versteckten Sync-Ordner – du bestätigst ihn gleich einmal im Browser.', 'بس لجهازك إنت. بلا الصح الجهاز بياخد بس دخول غوغل لمجلد التزامن المخفي – بتأكّده هلق مرة وحدة بالمتصفح.', 'Only for your own device. Without the tick the device only gets Google access to the hidden sync folder – you confirm it once in the browser.')}</span></span></label>` : ''}`;
+  }
+  function rechteLesen(box) {
+    const rechte = {}; for (const [b] of BEREICHE) { const x = box.querySelector(`input[name="syr_${b}"]:checked`); rechte[b] = x ? x.value : 'aus'; }
+    return { profil: box.querySelector('#syProfil').value, rechte, schluessel: !!(box.querySelector('#sySchl') || {}).checked };
+  }
+  function rechteFenster({ titel, kopf, g, knopf, ok, nein, neinText, mitSchluessel }) {
+    closeModal(); const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'modal';
+    bg.innerHTML = `<div class="modal" style="width:min(560px,96vw)"><h3>${icon('handy')}${esc(titel)}</h3><div style="padding:0 22px 6px">${kopf || ''}<div id="syRechteBox">${rechteFormHTML(g || {}, mitSchluessel)}</div><p class="small" id="syRechteMsg" style="min-height:1em"></p></div>
+      <div class="acts">${nein ? `<button class="btn dan" data-sy="nein">${esc(neinText)}</button>` : ''}<span class="sp"></span>${nein ? '' : `<button class="btn" data-sy="zu">${T('Abbrechen', 'إلغاء', 'Cancel')}</button>`}<button class="btn pri" data-sy="ok">${icon('erledigt')}${esc(knopf)}</button></div></div>`;
+    document.body.appendChild(bg);
+    bg.addEventListener('click', async ev => {
+      const b = ev.target.closest('[data-sy]'); if (!b || b.disabled) return;
+      if (b.dataset.sy === 'zu') return closeModal();
+      if (b.dataset.sy === 'nein') return nein();
+      bg.querySelectorAll('[data-sy]').forEach(x => x.disabled = true);
+      try { await ok(rechteLesen(bg), t => { const m = bg.querySelector('#syRechteMsg'); if (m) m.textContent = t || ''; }); }
+      finally { bg.querySelectorAll('[data-sy]').forEach(x => x.disabled = false); }
+    });
+    return bg;
+  }
+  // Anfrage eines Geräts (nach dem Scannen des QR-Codes): sofort Fenster + Glocke
+  function anfrageFenster(x) {
+    const g = x.geraet || {};
+    if (window.ohMelden) window.ohMelden({ typ: 'system', title: T('Gerät möchte sich koppeln: ', 'جهاز بدو ينربط: ', 'Device wants to pair: ') + g.name, lines: [T('Annehmen oder ablehnen unter Einstellungen → Synchronisation & Geräte.', 'اقبل أو ارفض من الإعدادات ← التزامن والأجهزة.', 'Accept or decline under Settings → Sync & devices.')], link: '#/settings?tab=sync', key: 'sync-anfrage-' + x.anfrage });
+    SY.anfrage = x;
+    rechteFenster({ titel: T('Neues Gerät', 'جهاز جديد', 'New device'), g: { rechte: RECHTE_STD }, mitSchluessel: true, knopf: T('Annehmen', 'قبول', 'Accept'), neinText: T('Ablehnen', 'رفض', 'Decline'),
+      kopf: `<p style="margin-top:0">${g.art === 'tablet' ? T('Ein Tablet', 'تابلت', 'A tablet') : T('Ein Handy', 'موبايل', 'A phone')} <b>„${esc(g.name)}“</b> ${T('möchte sich mit Home Office koppeln.', 'بدو ينربط مع Home Office.', 'wants to pair with Home Office.')}</p>`,
+      nein: async () => { await OH.syncAnfrageAntwort(x.anfrage, { ok: false }); SY.anfrage = null; closeModal(); toast(T('Abgelehnt', 'انرفض', 'Declined')); },
+      ok: async (w, msg) => {
+        const neu = Object.assign({ id: g.id, name: g.name, modus: 'geraet' }, w);
+        const doc = fuerDoc(neu, 0);
+        if (!w.schluessel) msg(T('Bitte die Google-Anmeldung im Browser bestätigen …', 'أكّد دخول غوغل بالمتصفح …', 'Please confirm the Google sign-in in the browser …'));
+        const r = await OH.syncAnfrageAntwort(x.anfrage, Object.assign({ ok: true, fuer: JSON.stringify(Object.assign({ zeit: new Date().toISOString() }, doc)) }, w));
+        if (!r.ok) return msg(r.message);
+        SY.lok.geraeteSeq = SY.lok.geraeteSeq || {}; SY.lok.fuerHash = SY.lok.fuerHash || {}; SY.lok.geraeteSeq[g.id] = 0; SY.lok.fuerHash[g.id] = h(doc); lokSpeichern();
+        SY.anfrage = null; closeModal(); toast(T('Gerät gekoppelt', 'انربط الجهاز', 'Device paired')); geraeteLaden();
+      } });
+  }
+  if (OH.onSyncAnfrage) OH.onSyncAnfrage(anfrageFenster);
 
   /* ---------- Koppeln ---------- */
   let koppelFenster = null;

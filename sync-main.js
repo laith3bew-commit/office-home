@@ -14,7 +14,10 @@ module.exports = function setupSync({ app, ipcMain, kal, prefsRead, prefsWrite, 
   const TEST = process.env.OH_DRIVE_TEST || ''; // Tests: Drive-Attrappe statt Google
   const API = TEST || 'https://www.googleapis.com';
   const MAGIC = Buffer.from('OHS1');
-  const MAX_GERAETE = 2;
+  // 2.24: Geräte ohne Grenze; jedes neu gekoppelte Gerät hat einen eigenen Schlüssel, ein Profil und Rechte je Bereich
+  // (Dateien fuer-<id>.enc = gefilterte Fassung vom PC, von-<id>.enc = Änderungen des Geräts, g-<id>-<fileId>.enc = Dateien).
+  const geraetSchluessel = id => { const k = kal.secrets()['geraet:' + id]; return k ? Buffer.from(k, 'base64') : null; };
+  const idOk = id => typeof id === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(id);
 
   // ---------- Schlüssel ----------
   const schluessel = () => { const k = kal.secrets().syncKey; return k ? Buffer.from(k, 'base64') : null; };
@@ -129,65 +132,171 @@ module.exports = function setupSync({ app, ipcMain, kal, prefsRead, prefsWrite, 
   });
   ipcMain.handle('oh:syncGeraete', async () => { try { return { ok: true, liste: (await geraeteLesen()).liste }; } catch (err) { return fehler(err); } });
   ipcMain.handle('oh:syncGeraetAbmelden', async (e, id) => {
-    try { const g = await geraeteLesen(); await geraeteSchreiben(g.f, g.liste.filter(x => x.id !== id)); return { ok: true }; }
+    try { const g = await geraeteLesen(); await geraeteSchreiben(g.f, g.liste.filter(x => x.id !== id));
+      if (idOk(id)) { for (const f of await liste()) if (f.name === 'fuer-' + id + '.enc' || f.name === 'von-' + id + '.enc' || f.name.startsWith('g-' + id + '-')) await loeschen(f.id); kal.setSecret('geraet:' + id, ''); }
+      return { ok: true }; }
     catch (err) { return fehler(err); }
   });
 
+  // ---------- Geräte mit eigenem Schlüssel (2.24) ----------
+  const loeschen = id => df('/drive/v3/files/' + encodeURIComponent(id), { method: 'DELETE' }).catch(() => {});
+  function gk(id) { if (!idOk(id)) throw new Error('Ungültiges Gerät.'); const k = geraetSchluessel(id); if (!k) throw new Error('Für dieses Gerät gibt es keinen Schlüssel.'); return k; }
+  ipcMain.handle('oh:syncGeraetHolen', async (e, id) => {
+    try { const k = gk(id), f = await finde('von-' + id + '.enc'); if (!f) return { ok: true, vorhanden: false };
+      return { ok: true, vorhanden: true, daten: auspacken(await laden(f.id), k).toString('utf8') }; }
+    catch (err) { return fehler(err); }
+  });
+  ipcMain.handle('oh:syncGeraetSenden', async (e, id, json) => {
+    try { const k = gk(id), f = await finde('fuer-' + id + '.enc'); await schreiben('fuer-' + id + '.enc', verpacken(Buffer.from(String(json), 'utf8'), k), f && f.id); return { ok: true }; }
+    catch (err) { return fehler(err); }
+  });
+  ipcMain.handle('oh:syncGeraetAendern', async (e, id, a) => {
+    try { const g = await geraeteLesen(), x = g.liste.find(y => y.id === id); if (!x) return { ok: false, message: 'Gerät nicht gefunden.' };
+      if (a && a.profil !== undefined) x.profil = String(a.profil); if (a && a.rechte) x.rechte = a.rechte; x.geaendert = new Date().toISOString();
+      await geraeteSchreiben(g.f, g.liste); return { ok: true, geraet: x }; }
+    catch (err) { return fehler(err); }
+  });
+  ipcMain.handle('oh:syncGeraetDateien', async (e, id) => {
+    try { if (!idOk(id)) throw new Error('Ungültiges Gerät.'); const vor = 'g-' + id + '-';
+      return { ok: true, ids: (await liste()).filter(f => f.name.startsWith(vor) && f.name.endsWith('.enc')).map(f => f.name.slice(vor.length, -4)) }; }
+    catch (err) { return fehler(err); }
+  });
+  ipcMain.handle('oh:syncGeraetDateiHoch', async (e, id, fileId, meta, buf) => {
+    try { const k = gk(id); if (!idOk(fileId)) throw new Error('Ungültige Datei.');
+      const kopf = Buffer.from(JSON.stringify(meta || {}), 'utf8'), l = Buffer.alloc(4); l.writeUInt32BE(kopf.length);
+      const name = 'g-' + id + '-' + fileId + '.enc', f = await finde(name);
+      await schreiben(name, verpacken(Buffer.concat([l, kopf, Buffer.from(buf)]), k), f && f.id); return { ok: true }; }
+    catch (err) { return fehler(err); }
+  });
+  ipcMain.handle('oh:syncGeraetDateiRunter', async (e, id, fileId) => {
+    try { const k = gk(id); if (!idOk(fileId)) throw new Error('Ungültige Datei.');
+      const f = await finde('g-' + id + '-' + fileId + '.enc'); if (!f) return { ok: false, message: 'Datei nicht gefunden.' };
+      const b = auspacken(await laden(f.id), k), n = b.readUInt32BE(0);
+      return { ok: true, meta: JSON.parse(b.subarray(4, 4 + n).toString('utf8')), buf: b.subarray(4 + n) }; }
+    catch (err) { return fehler(err); }
+  });
+
+  // Google-Anmeldung nur für den versteckten Sync-Ordner (Scope drive.appdata) – das Gerät kommt damit nicht an Mail, Kalender oder Dateien.
+  // Das Ergebnis wird nicht am PC gespeichert, sondern nur an das Gerät gegeben.
+  function appdataAnmeldung() {
+    if (TEST) return Promise.resolve({ ok: true, refresh: 'test' });
+    const { shell } = require('electron');
+    const c = kal.gClient(); if (!c.id || !c.secret) return Promise.resolve({ ok: false, message: 'Google ist am Computer nicht eingerichtet.' });
+    const verifier = crypto.randomBytes(48).toString('base64url'), challenge = crypto.createHash('sha256').update(verifier).digest('base64url'), state = crypto.randomBytes(16).toString('hex');
+    return new Promise(resolve => {
+      let fertig = false;
+      const srv = http.createServer(async (req, res) => {
+        const u = new URL(req.url, 'http://127.0.0.1');
+        if (u.pathname !== '/') { res.writeHead(404); return res.end(); }
+        const seite = msg => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><meta charset="utf-8"><body style="font-family:Segoe UI,sans-serif;background:#F4F0E8;color:#1B2A44;display:grid;place-items:center;height:100vh"><div><h2>Home Office</h2><p>${msg}</p><p>Du kannst dieses Fenster schließen.</p></div>`); };
+        if (u.searchParams.get('state') !== state) return seite('Ungültige Anfrage.');
+        const code = u.searchParams.get('code'); if (!code) { seite('Anmeldung abgebrochen.'); return ende({ ok: false, message: 'Google-Anmeldung abgebrochen.' }); }
+        try {
+          const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ code, client_id: c.id, client_secret: c.secret, redirect_uri: `http://127.0.0.1:${srv.address().port}`, grant_type: 'authorization_code', code_verifier: verifier }) });
+          const j = await r.json();
+          if (!r.ok || !j.refresh_token) throw new Error(j.error_description || j.error || 'Keine Anmeldung erhalten.');
+          let mail = ''; try { mail = JSON.parse(Buffer.from(String(j.id_token || '').split('.')[1] || '', 'base64url').toString('utf8')).email || ''; } catch (e) {}
+          const soll = String(prefsRead().gEmail || '').toLowerCase();
+          if (soll && mail && mail.toLowerCase() !== soll) {
+            fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(j.refresh_token), { method: 'POST' }).catch(() => {});
+            seite('Falsches Google-Konto. Bitte mit ' + soll + ' anmelden.'); return ende({ ok: false, message: 'Bitte mit demselben Google-Konto anmelden wie am Computer (' + soll + ').' });
+          }
+          seite('Das Gerät darf jetzt synchronisieren.'); ende({ ok: true, refresh: j.refresh_token });
+        } catch (err) { seite('Fehler: ' + String(err.message || err)); ende({ ok: false, message: String(err.message || err) }); }
+      });
+      const ende = r => { if (fertig) return; fertig = true; setTimeout(() => srv.close(), 500); const w = getWin(); if (w && !w.isDestroyed()) { w.show(); w.focus(); } resolve(r); };
+      srv.listen(0, '127.0.0.1', () => {
+        shell.openExternal('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: c.id, redirect_uri: `http://127.0.0.1:${srv.address().port}`, response_type: 'code',
+          scope: 'openid email https://www.googleapis.com/auth/drive.appdata', access_type: 'offline', prompt: 'consent', state, code_challenge: challenge, code_challenge_method: 'S256', login_hint: prefsRead().gEmail || '' }));
+      });
+      setTimeout(() => ende({ ok: false, message: 'Zeit abgelaufen – bitte erneut koppeln.' }), 5 * 60000);
+    });
+  }
+
   // ---------- Kopplung im Heimnetz ----------
-  // QR-Code = http://<IP>:<Port>/k?t=<Token>#<Einmal-Schlüssel>. Das Handy holt einmal /k (POST mit Name und Art), erhält das
-  // Paket mit dem Einmal-Schlüssel verschlüsselt (AES-256-GCM) und wird in geraete.enc eingetragen. Gültig 10 Minuten, nur einmal.
-  let kopp = null; // {srv, token, key, ersetze, bis, ergebnis, timer}
-  function koppStop() { if (kopp) { clearTimeout(kopp.timer); try { kopp.srv.close(); } catch (e) {} kopp.srv = null; } }
+  // QR-Code = http://<IP>:<Port>/k?t=<Token>#<Einmal-Schlüssel>. Ablauf (2.24): Handy POST /k {v:2, id, name, art} → Anfrage wartet,
+  // am PC erscheint „Annehmen / Ablehnen“ mit Profil und Rechten → Handy fragt GET /s?t=…&a=<Anfrage> bis zur Entscheidung und erhält dann
+  // das Paket, mit dem Einmal-Schlüssel verschlüsselt (AES-256-GCM). Gültig 10 Minuten.
+  let kopp = null; // {srv, token, key, bis, anfrage, timer}
+  function koppStop() { if (kopp) { clearTimeout(kopp.timer); try { kopp.srv && kopp.srv.close(); } catch (e) {} kopp.srv = null; } }
   function lanIps() {
     const all = [];
     for (const list of Object.values(os.networkInterfaces())) for (const a of list || []) if (a.family === 'IPv4' && !a.internal) all.push(a.address);
     const rank = ip => /^192\.168\./.test(ip) ? 0 : /^10\./.test(ip) ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 2 : 3;
     return all.sort((a, b) => rank(a) - rank(b));
   }
-  function paket() {
-    const p = prefsRead(), s = kal.secrets(), c = kal.gClient();
-    const mail = (p.mail || []).map(a => Object.assign({}, a, { passwort: s['mail:' + a.id] || '' }));
-    return { v: 1, lizenz: p.lizenz || '', pc: lizenz.geraeteId(), pcName: os.hostname(), syncKey: s.syncKey || '',
-      google: { id: c.id, secret: c.secret, refresh: c.refresh, email: p.gEmail || '' }, gemini: s.gemini || '', geminiModell: p.kiModel || '', mail, sprache: p.lang || 'de' };
-  }
-  ipcMain.handle('oh:syncKoppeln', async (e, ersetze) => {
+  const senden = (kanal, x) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send(kanal, x); };
+  ipcMain.handle('oh:syncKoppeln', async () => {
     try {
       const p = prefsRead();
       if (!p.syncAn || !schluessel()) return { ok: false, message: 'Bitte zuerst die Synchronisation einschalten.' };
       if (!p.lizenz) return { ok: false, message: 'Das Programm ist noch nicht aktiviert.' };
-      const g = await geraeteLesen();
-      if (g.liste.length >= MAX_GERAETE && !g.liste.some(x => x.id === ersetze)) return { ok: false, voll: true, liste: g.liste };
       koppStop();
       const token = crypto.randomBytes(16).toString('hex'), key = crypto.randomBytes(32);
       const srv = http.createServer((req, res) => {
         const u = new URL(req.url, 'http://x');
         const json = (code, o) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(o)); };
-        if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST' }); return res.end(); }
-        if (!kopp || u.searchParams.get('t') !== kopp.token || Date.now() > kopp.bis || kopp.ergebnis) return json(403, { ok: false, message: 'Der QR-Code ist abgelaufen. Bitte am Computer neu erzeugen.' });
+        if (req.method === 'OPTIONS') { res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST, GET' }); return res.end(); }
+        if (!kopp || u.searchParams.get('t') !== kopp.token || Date.now() > kopp.bis) return json(403, { ok: false, message: 'Der QR-Code ist abgelaufen. Bitte am Computer neu erzeugen.' });
+        const a = kopp.anfrage;
+        if (req.method === 'GET' && u.pathname === '/s') {
+          if (!a || u.searchParams.get('a') !== a.id) return json(404, { ok: false, message: 'Unbekannte Anfrage.' });
+          if (a.status === 'abgelehnt') return json(200, { ok: false, abgelehnt: true, message: 'Die Kopplung wurde am Computer abgelehnt.' });
+          if (a.status === 'fehler') return json(200, { ok: false, message: a.message || 'Kopplung fehlgeschlagen.' });
+          if (a.status !== 'fertig') return json(200, { ok: true, warten: true });
+          json(200, Object.assign({ ok: true }, a.antwort)); a.status = 'abgeholt'; setTimeout(koppStop, 1000); return;
+        }
         if (req.method !== 'POST' || u.pathname !== '/k') return json(404, { ok: false });
         let body = ''; req.on('data', c => { body += c; if (body.length > 10000) req.destroy(); });
-        req.on('end', async () => {
+        req.on('end', () => {
           try {
-            const d = JSON.parse(body || '{}'), neu = { id: String(d.id || '').slice(0, 40) || ('m_' + crypto.randomBytes(6).toString('hex')), name: String(d.name || 'Android').slice(0, 60), art: d.art === 'tablet' ? 'tablet' : 'handy', seit: new Date().toISOString() };
-            const g2 = await geraeteLesen();
-            let l = g2.liste.filter(x => x.id !== neu.id && x.id !== kopp.ersetze);
-            if (l.length >= MAX_GERAETE) return json(409, { ok: false, message: 'Es sind schon zwei Geräte gekoppelt.' });
-            l.push(neu); await geraeteSchreiben(g2.f, l);
-            const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', kopp.key, iv);
-            const ct = Buffer.concat([c.update(Buffer.from(JSON.stringify(Object.assign(paket(), { geraet: neu })), 'utf8')), c.final()]);
-            kopp.ergebnis = neu; json(200, { ok: true, iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), daten: ct.toString('base64') });
-            const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send('oh:syncGekoppelt', neu);
-            setTimeout(koppStop, 1000);
+            const d = JSON.parse(body || '{}');
+            if (d.v !== 2) return json(426, { ok: false, message: 'Bitte die Home-Office-App auf dem Handy aktualisieren und dann neu koppeln.' });
+            const neu = { id: idOk(d.id) ? d.id : ('m_' + crypto.randomBytes(6).toString('hex')), name: String(d.name || 'Android').slice(0, 60), art: d.art === 'tablet' ? 'tablet' : 'handy' };
+            if (a && ['warten', 'fertig'].includes(a.status) && a.geraet.id !== neu.id) return json(409, { ok: false, message: 'Am Computer wartet schon eine andere Anfrage.' });
+            if (a && a.geraet.id === neu.id && a.status === 'warten') return json(200, { ok: true, warten: true, anfrage: a.id });
+            kopp.anfrage = { id: crypto.randomBytes(9).toString('hex'), geraet: neu, status: 'warten' };
+            senden('oh:syncAnfrage', { anfrage: kopp.anfrage.id, geraet: neu });
+            json(200, { ok: true, warten: true, anfrage: kopp.anfrage.id });
           } catch (err) { json(500, { ok: false, message: String(err.message || err) }); }
         });
       });
       await new Promise((resolve, reject) => { srv.once('error', reject); srv.listen(0, '0.0.0.0', resolve); });
-      kopp = { srv, token, key, ersetze: ersetze || '', bis: Date.now() + 10 * 60000, ergebnis: null, timer: setTimeout(koppStop, 10 * 60000) };
+      kopp = { srv, token, key, bis: Date.now() + 10 * 60000, anfrage: null, timer: setTimeout(koppStop, 10 * 60000) };
       const ips = lanIps(); if (!ips.length) { koppStop(); return { ok: false, message: 'Kein Heimnetz (WLAN/LAN) gefunden.' }; }
       const url = `http://${ips[0]}:${srv.address().port}/k?t=${token}#${key.toString('base64url')}`;
       const qr = await require('qrcode').toDataURL('homeoffice:' + url, { margin: 2, width: 480, errorCorrectionLevel: 'L' });
       return { ok: true, qr, url, bis: kopp.bis };
     } catch (err) { koppStop(); return fehler(err); }
+  });
+  // Entscheidung am PC. a = {ok, profil, rechte, schluessel, fuer (JSON der ersten Fassung)}
+  ipcMain.handle('oh:syncAnfrageAntwort', async (e, anfrageId, a) => {
+    const an = kopp && kopp.anfrage;
+    if (!an || an.id !== anfrageId || an.status !== 'warten') return { ok: false, message: 'Die Anfrage ist abgelaufen.' };
+    a = a || {};
+    if (!a.ok) { an.status = 'abgelehnt'; clearTimeout(kopp.timer); kopp.timer = setTimeout(koppStop, 30000); return { ok: true }; }
+    try {
+      an.status = 'pruefe';
+      const p = prefsRead(), s = kal.secrets(), c = kal.gClient();
+      let refresh = c.refresh;
+      if (!a.schluessel) { const r = await appdataAnmeldung(); if (!r.ok) { an.status = 'warten'; return { ok: false, message: r.message }; } refresh = r.refresh; }
+      if (!kopp || kopp.anfrage !== an) return { ok: false, message: 'Die Anfrage ist abgelaufen.' };
+      const key = crypto.randomBytes(32), g = an.geraet;
+      kal.setSecret('geraet:' + g.id, key.toString('base64'));
+      const eintrag = Object.assign({}, g, { seit: new Date().toISOString(), modus: 'geraet', profil: String(a.profil || 'alle'), rechte: a.rechte || {}, schluessel: !!a.schluessel });
+      const gl = await geraeteLesen(); await geraeteSchreiben(gl.f, gl.liste.filter(x => x.id !== g.id).concat(eintrag));
+      for (const n of ['fuer-', 'von-']) { const alt = await finde(n + g.id + '.enc'); if (alt) await loeschen(alt.id); }
+      await schreiben('fuer-' + g.id + '.enc', verpacken(Buffer.from(String(a.fuer || '{}'), 'utf8'), key));
+      const paket = { v: 2, modus: 'geraet', lizenz: p.lizenz || '', pc: lizenz.geraeteId(), pcName: os.hostname(), geraetKey: key.toString('base64'),
+        google: { id: c.id, secret: c.secret, refresh, email: p.gEmail || '' }, sprache: p.lang || 'de', geraet: eintrag, profil: eintrag.profil, rechte: eintrag.rechte, schluessel: !!a.schluessel };
+      if (a.schluessel) Object.assign(paket, { gemini: s.gemini || '', geminiModell: p.kiModel || '', mail: (p.mail || []).map(m => Object.assign({}, m, { passwort: s['mail:' + m.id] || '' })) });
+      const iv = crypto.randomBytes(12), ci = crypto.createCipheriv('aes-256-gcm', kopp.key, iv);
+      const ct = Buffer.concat([ci.update(Buffer.from(JSON.stringify(paket), 'utf8')), ci.final()]);
+      an.antwort = { iv: iv.toString('base64'), tag: ci.getAuthTag().toString('base64'), daten: ct.toString('base64') }; an.status = 'fertig';
+      senden('oh:syncGekoppelt', eintrag);
+      return { ok: true, geraet: eintrag };
+    } catch (err) { an.status = 'warten'; return fehler(err); }
   });
   ipcMain.handle('oh:syncKoppelnStop', () => { koppStop(); kopp = null; return { ok: true }; });
 };

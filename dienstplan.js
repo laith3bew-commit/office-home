@@ -57,6 +57,7 @@
   }
   // Kalender je Person (+ „Ich“, falls es kein eigenes Profil gibt) – feste IDs, damit PC und Handy dasselbe anlegen
   function sicherstellen() {
+    if (window.OH_GERAET) return false; // Handy mit Profil: Kalender und Vorlagen kommen nur vom Computer
     let neu = false;
     const ich = S.persons.find(p => p.self);
     const soll = [...(ich ? [] : [{ id: 'dpk_ich', personId: '' }]), ...S.persons.map(p => ({ id: 'dpk_' + p.id, personId: p.id }))];
