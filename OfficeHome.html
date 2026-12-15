@@ -2569,7 +2569,8 @@ const SET_SECS = [
   {v:'vollmacht', l:'Vollmacht', i:'vollmacht', d:'Freigabelinks der Vollmachten, die automatisch unter jedem Brief stehen.'},
   {v:'google', l:'Kalender, Google & KI', i:'kalender', d:'Google Kalender und Drive, Gemini, Erinnerungen und Hintergrundbetrieb.'},
   {v:'claude', l:'Claude & Gedächtnis', i:'ki', d:'Anbindung an Claude (MCP) und an das Gedächtnis.'},
-  {v:'system', l:'Sicherung & Update', i:'update', d:'Datensicherung, Wiederherstellung und Programm-Updates.'}
+  {v:'system', l:'Sicherung & Update', i:'update', d:'Datensicherung, Wiederherstellung und Programm-Updates.'},
+  ...(window.officeHome && window.officeHome.syncStatus ? [{v:'sync', l:'Synchronisation & Geräte', i:'handy', d:'Abgleich mit Handy und Tablet über dein Google Drive – verschlüsselt.'}] : [])
 ];
 VIEWS.settings = (id, q) => {
   const s = S.settings, me = s.me, ls = s.letter;
@@ -2641,6 +2642,7 @@ VIEWS.settings = (id, q) => {
       <p class="small muted">Letzte Sicherung: ${s.lastBackup ? fmtDate(s.lastBackup) : 'noch nie'} · <span id="usage"></span></p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="backup">Sicherung herunterladen</button><button class="btn" data-act="restore">Sicherung wiederherstellen</button><span style="flex:1"></span><button class="btn dan" data-act="wipe">Alle Daten löschen</button></div></div>
     ${DESKTOP ? `<div class="card" id="updCard">${updCardHTML()}</div>` : ''}`)}
+  ${SET_SECS.some(x => x.v === 'sync') ? sec('sync', window.ohSync ? window.ohSync.html() : '') : ''}
   </div></div>`;
 };
 AFTER.settings = async () => {
@@ -4402,5 +4404,6 @@ function initBuero(){
 <script src="einrichtung.js"></script>
 <script src="system.js"></script>
 <script src="kontoauszug.js"></script>
+<script src="sync.js"></script>
 </body>
 </html>

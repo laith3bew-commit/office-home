@@ -647,6 +647,8 @@ const W = {
   "Kalender, Google & KI": "Calendar, Google & AI",
   "Claude & Gedächtnis": "Claude & Memory",
   "Sicherung & Update": "Backup & Update",
+  "Synchronisation & Geräte": "Sync & devices",
+  "Abgleich mit Handy und Tablet über dein Google Drive – verschlüsselt.": "Sync with phone and tablet via your Google Drive – encrypted.",
   "Darstellung und Sprache der Bedienung.": "Appearance and interface language.",
   "Deine Angaben als Bevollmächtigter – erscheinen als Absender in Briefen.": "Your details as representative – appear as sender in letters.",
   "Design, Schrift, Logo, Unterschrift und Fußzeile – gilt für alle Briefe und wird dauerhaft gespeichert.": "Design, font, logo, signature and footer – applies to all letters and is saved permanently.",

@@ -184,7 +184,7 @@ Object.assign(W, MONK, TAGK);
 /* 2.14: Einstellungen in Abschnitten, Logo, Fußzeile, Vollmacht-Link */
 Object.assign(W, {
   'Allgemein': 'عام', 'Meine Daten': 'بياناتي', 'Briefe': 'الرسائل', 'Vollmacht': 'الوكالة', 'Kalender, Google & KI': 'التقويم وGoogle والذكاء الاصطناعي',
-  'Claude & Gedächtnis': 'Claude والذاكرة', 'Sicherung & Update': 'النسخ الاحتياطي والتحديث',
+  'Claude & Gedächtnis': 'Claude والذاكرة', 'Sicherung & Update': 'النسخ الاحتياطي والتحديث', 'Synchronisation & Geräte': 'التزامن والأجهزة', 'Abgleich mit Handy und Tablet über dein Google Drive – verschlüsselt.': 'تزامن مع الموبايل والتابلت عن طريق Google Drive تبعك – مشفّر.',
   'Darstellung und Sprache der Bedienung.': 'المظهر ولغة الواجهة.',
   'Deine Angaben als Bevollmächtigter – erscheinen als Absender in Briefen.': 'بياناتك كوكيل – تظهر كمرسل في الرسائل.',
   'Design, Schrift, Logo, Unterschrift und Fußzeile – gilt für alle Briefe und wird dauerhaft gespeichert.': 'التصميم والخط والشعار والتوقيع والتذييل – لكل الرسائل ويُحفظ بشكل دائم.',

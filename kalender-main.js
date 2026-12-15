@@ -173,8 +173,9 @@ Zahlen mit Punkt als Dezimaltrenner, ohne Tausenderpunkte und ohne Währung.`;
 
   // ---------- Google Kalender (OAuth für Desktop-Apps, Loopback + PKCE) ----------
   // drive.file: nur Dateien, die Home Office selbst anlegt (Vollmacht-Freigabe)
+  // drive.appdata (2.21): versteckter App-Ordner für die verschlüsselte Synchronisation mit Handy/Tablet
   // calendarlist.readonly: nur die Liste der Kalender lesen, damit der Kalender „Home Office“ gewählt werden kann
-  const SCOPE = 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/drive.file';
+  const SCOPE = 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.appdata';
   let gToken = null; // {access, exp}
   const gClient = () => { const s = secrets(); return { id: s.gClientId || '', secret: s.gClientSecret || '', refresh: s.gRefresh || '' }; };
   // Zielkalender: gewählt (prefs.gCalId) oder der Hauptkalender des Kontos
@@ -183,7 +184,7 @@ Zahlen mit Punkt als Dezimaltrenner, ohne Tausenderpunkte und ohne Währung.`;
 
   ipcMain.handle('oh:gStatus', () => { const c = gClient(); const p = readJson('oh-prefs.json', {});
     return { hasClient: !!(c.id && c.secret), connected: !!c.refresh, email: p.gEmail || '', drive: !!c.refresh && /drive\.file/.test(p.gScope || ''),
-      liste: !!c.refresh && /calendarlist/.test(p.gScope || ''), calId: p.gCalId || 'primary', calName: p.gCalName || '' }; });
+      liste: !!c.refresh && /calendarlist/.test(p.gScope || ''), appdata: !!c.refresh && /drive\.appdata/.test(p.gScope || ''), calId: p.gCalId || 'primary', calName: p.gCalName || '' }; });
   // Alle Kalender, in die geschrieben werden darf (Besitzer/Bearbeiter)
   ipcMain.handle('oh:gKalender', async () => {
     try { const j = await gApi('GET', '/users/me/calendarList', null, { minAccessRole: 'writer', maxResults: '250' });
@@ -354,4 +355,5 @@ Zahlen mit Punkt als Dezimaltrenner, ohne Tausenderpunkte und ohne Währung.`;
     if (changed) saveRem();
   }
   setInterval(tick, 60 * 1000);
+  return { gAccess, secrets, setSecret, gClient };
 };

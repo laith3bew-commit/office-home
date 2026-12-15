@@ -527,7 +527,8 @@ ipcMain.handle('oh:bueroTheme', (e, theme) => { if (bueroWin && !bueroWin.isDest
 ipcMain.handle('oh:bueroOffen', () => !!(bueroWin && !bueroWin.isDestroyed()));
 
 // ---------- Kalender: Gemini, Google Kalender, Erinnerungen ----------
-require('./kalender-main.js')({ app, ipcMain, shell, safeStorage, Notification, getWin: () => win, showWin });
+const KAL = require('./kalender-main.js')({ app, ipcMain, shell, safeStorage, Notification, getWin: () => win, showWin });
+require('./sync-main.js')({ app, ipcMain, kal: KAL, prefsRead, prefsWrite, getWin: () => win });
 
 // ---------- E-Mail: IMAP-Abruf und SMTP-Versand ----------
 require('./mail-main.js')({ app, ipcMain, safeStorage });
