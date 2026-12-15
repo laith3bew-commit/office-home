@@ -125,7 +125,7 @@
       <button class="btn sm" data-act="ordOeffnen" data-id="${p.id}">${icon('auge')}${T('Öffnen', 'فتح')}</button><button class="btn sm" data-act="ordImport" data-id="${p.id}">${icon('plus')}${T('Dateien übernehmen', 'استيراد ملفات')}</button><button class="btn sm" data-act="ordWahl" data-id="${p.id}">${T('Ändern', 'تغيير')}</button></div>`
     : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn sm" data-act="ordWahl" data-id="${p.id}">${T('Ordner wählen', 'اختيار مجلد')}</button><button class="btn sm" data-act="ordNeu" data-id="${p.id}">${T('Neuen Ordner anlegen', 'إنشاء مجلد جديد')}</button></div>`}</div>`;
   Object.assign(ACT, {
-    ordWahl: async d => { const p = getPerson(d.id); if (p && await ordnerWaehlen(p)) { render(); if (confirm(T('Vorhandene Dateien aus diesem Ordner jetzt ansehen und übernehmen?', 'بدك تشوف الملفات الموجودة بهالمجلد وتستوردها هلأ؟'))) ordnerImport(p); } },
+    ordWahl: async d => { const p = getPerson(d.id); if (p && await ordnerWaehlen(p)) { render(); if ((await ohFrage(T('Vorhandene Dateien aus diesem Ordner jetzt ansehen und übernehmen?', 'بدك تشوف الملفات الموجودة بهالمجلد وتستوردها هلأ؟')))) ordnerImport(p); } },
     ordNeu: async d => { const p = getPerson(d.id); if (p && await ordnerAnlegen(p)) { render(); toast(T('Ordner angelegt', 'انعمل المجلد')); } },
     ordOeffnen: d => { const p = getPerson(d.id); if (p && p.ordner) OH.ordnerOeffnen(p.ordner); },
     ordImport: d => { const p = getPerson(d.id); if (p) ordnerImport(p); }

@@ -1274,5 +1274,88 @@ const regeln = (T, W) => [
   [/^Ordner von (.+)$/, (m, a) => 'Folder of ' + T(a)], [/^Überschneidet sich mit (.+) – bitte für jede Person einen eigenen Ordner wählen\.$/, (m, a) => 'Overlaps with ' + a + ' – please choose a separate folder for each person.']
 ];
 Object.assign(W, { 'Navy & Papier': 'Navy & Paper', 'Wald': 'Forest', 'Weinrot': 'Burgundy', 'Erde': 'Earth', 'Lavendel': 'Lavender', 'Graphit': 'Graphite', 'Sonne': 'Sun' });
-window.OH_EN = { W, MON, regeln };
+/* 2.20: eigene Fenster (dialog.js) */
+Object.assign(W, {
+  'Hinweis': 'Notice', 'Eingabe': 'Input', 'Bitte bestätigen': 'Please confirm', 'OK': 'OK', 'Übernehmen': 'Apply', 'Löschen': 'Delete', 'Entfernen': 'Remove', 'Aufheben': 'Revoke', 'Trennen': 'Disconnect', 'Ersetzen': 'Replace',
+  'Wirklich löschen?': 'Really delete?',
+  'Link aufheben?': 'Revoke link?', 'Die Datei wird aus deinem Google Drive gelöscht und der Link funktioniert nicht mehr – auch nicht in bereits verschickten Briefen.': 'The file will be deleted from your Google Drive and the link will stop working – even in letters already sent.',
+  'Es gibt noch gelb markierte Stellen bzw. keinen Empfänger. Trotzdem als E-Mail vorbereiten?': 'There are still yellow-marked gaps or no recipient. Prepare as email anyway?',
+  'Es gibt noch gelb markierte Stellen bzw. keinen Empfänger. Trotzdem drucken?': 'There are still yellow-marked gaps or no recipient. Print anyway?',
+  'Es gibt noch gelb markierte Stellen bzw. keinen Empfänger. Trotzdem als PDF speichern?': 'There are still yellow-marked gaps or no recipient. Save as PDF anyway?',
+  'Wurde der Brief gedruckt?': 'Was the letter printed?', 'Dann die Internetmarke als benutzt markieren.': 'If so, the stamp will be marked as used.',
+  'Wirklich ALLE Daten löschen?': 'Really delete ALL data?', 'Das kann nicht rückgängig gemacht werden.': 'This cannot be undone.',
+  'Zur Bestätigung bitte LÖSCHEN eingeben': 'To confirm, type LÖSCHEN', 'Name der Vorlage': 'Template name', 'Link': 'Link', 'Geräte-ID': 'Device ID', 'Kopieren': 'Copy',
+  'Einrichtungs-Assistent erneut öffnen?': 'Open the setup assistant again?', 'Vorhandene Daten bleiben erhalten.': 'Existing data is kept.',
+  'Alle Demo-Daten durch einen frischen Beispiel-Datenbestand ersetzen? Deine echten Daten (Live) bleiben unberührt.': 'Replace all demo data with a fresh sample set? Your real data (Live) stays untouched.',
+  'Vorlage löschen?': 'Delete template?', 'Brief löschen?': 'Delete letter?',
+  'Verbindung zum Gedächtnis trennen?': 'Disconnect from memory?', 'Es wird nichts gelöscht.': 'Nothing will be deleted.',
+  'Diesen Eintrag endgültig löschen?': 'Delete this entry permanently?',
+  'Hast du den Wiederherstellungsschlüssel wirklich notiert?': 'Have you really written down the recovery key?', 'Er wird danach nicht mehr angezeigt.': 'It will not be shown again.',
+  'Diese Seite löschen?': 'Delete this page?',
+  'Es ist noch kein Gemini-Schlüssel eingetragen. Jetzt zu den Einstellungen?': 'No Gemini key has been entered yet. Go to settings now?',
+  'Gemini-Schlüssel löschen?': 'Delete Gemini key?',
+  'Die Termine aus Home Office werden dorthin verschoben.': 'The appointments from Home Office will be moved there.',
+  'Verbindung zu Google Kalender trennen?': 'Disconnect from Google Calendar?', 'Die Termine bleiben in beiden Kalendern erhalten.': 'The appointments stay in both calendars.',
+  'Nur wenn sie wirklich nicht auf einem Brief klebt bzw. gedruckt wurde.': 'Only if it really is not stuck on or printed on a letter.',
+  'Kein freier Vorrat mehr. Jetzt ein Marken-PDF laden?': 'No free stamps left. Load a stamp PDF now?',
+  'Es ist noch kein E-Mail-Konto verbunden. Jetzt im Bereich „E-Mail“ verbinden?': 'No email account is connected yet. Connect one now in “Email”?',
+  'Konto entfernen?': 'Remove account?', 'Die bereits abgerufenen E-Mails bleiben im Programm.': 'Emails already fetched stay in the program.',
+  'Eine Probe läuft schon. Neu starten?': 'A trial is already running. Restart?',
+  'Alle Mitteilungen löschen?': 'Delete all notifications?',
+  'Abgleich mit Google fehlgeschlagen': 'Sync with Google failed', 'Ausgabe fehlgeschlagen': 'Output failed', 'Bitte Client-ID und Clientschlüssel eintragen.': 'Please enter client ID and client secret.',
+  'Bitte einen Betrag größer als 0 eingeben.': 'Please enter an amount greater than 0.', 'Bitte zuerst die Vollmacht als PDF hochladen.': 'Please upload the power of attorney as a PDF first.',
+  'Datei ist keine Home-Office-Sicherung.': 'This file is not a Home Office backup.', 'Datei ist keine gültige Sicherung.': 'This file is not a valid backup.', 'Datei konnte nicht gelesen werden': 'The file could not be read',
+  'Der Tresor wurde inzwischen gesperrt. Bitte neu entsperren.': 'The vault has been locked in the meantime. Please unlock it again.', 'Der Wiederherstellungsschlüssel ist falsch.': 'The recovery key is wrong.',
+  'Die Datei der Vollmacht wurde nicht gefunden.': 'The power of attorney file was not found.', 'Die KI gibt es nur im installierten Programm.': 'The AI is only available in the installed program.', 'Die Passwörter stimmen nicht überein.': 'The passwords do not match.',
+  'Eintragen fehlgeschlagen': 'Entry failed', 'Festhalten fehlgeschlagen': 'Saving to memory failed', 'Freigabelink konnte nicht erstellt werden': 'The share link could not be created', 'unbekannter Fehler': 'unknown error', 'Fehler': 'Error',
+  'Im Demo-Modus gibt es keine Sicherung – das sind nur Beispieldaten. Für deine echten Daten oben auf „Live“ umschalten.': 'There is no backup in demo mode – this is only sample data. Switch to “Live” at the top for your real data.',
+  'Im Demo-Modus nicht möglich. Bitte oben zuerst auf „Live“ umschalten.': 'Not possible in demo mode. Please switch to “Live” at the top first.',
+  'Im Demo-Modus wird nichts an die KI geschickt – das sind nur Beispieldaten.': 'Nothing is sent to the AI in demo mode – this is only sample data.', 'Im Demo-Modus wird nichts an die KI geschickt.': 'Nothing is sent to the AI in demo mode.',
+  'Im Demo-Modus wird nichts zu Google hochgeladen.': 'Nothing is uploaded to Google in demo mode.',
+  'In der Datei wurden keine Marken erkannt. Bitte ein Marken-PDF der Deutschen Post oder einen gut lesbaren Scan des Bogens wählen.': 'No stamps were found in the file. Please choose a Deutsche Post stamp PDF or a clearly readable scan of the sheet.',
+  'Konnte nicht aufgehoben werden': 'Could not be revoked', 'Mindestens 10 Zeichen.': 'At least 10 characters.', 'Nicht gesendet': 'Not sent', 'Notiz gespeichert, aber Erinnerung fehlgeschlagen': 'Note saved, but the reminder failed',
+  'PDF fehlgeschlagen': 'PDF failed', 'PDF konnte nicht erstellt werden': 'The PDF could not be created', 'Scannen nicht möglich': 'Scanning not possible', 'Speichern fehlgeschlagen': 'Saving failed', 'Tresor ist gesperrt.': 'The vault is locked.', 'Verbinden fehlgeschlagen': 'Connection failed',
+  'Ordner konnte nicht gewählt werden.': 'The folder could not be chosen.',
+  'Den Ordner wählst du unter E-Mail → Konten → Bearbeiten.': 'You choose the folder under Email → Accounts → Edit.'
+});
+const regeln220 = T => [
+  [/^Für (.+) jetzt den eigenen Ordner im Gedächtnis wählen\?$/, (m, a) => 'Choose a memory folder for ' + T(a) + ' now?'],
+  [/^Home Office liest und schreibt für diese Person dann nur dort\.$/, () => 'Home Office will then read and write for this person only there.'],
+  [/^Für (.+) ist noch kein Ordner im Gedächtnis gewählt\. Jetzt wählen\?$/, (m, a) => 'No memory folder has been chosen for ' + T(a) + ' yet. Choose one now?'],
+  [/^Den bisherigen Text durch die Vorlage „(.+)“ ersetzen\?$/, (m, a) => 'Replace the current text with the template “' + a + '”?'],
+  [/^Achtung: Alle aktuellen Daten werden durch die Sicherung vom (.+) ersetzt\. Fortfahren\?$/, (m, a) => 'Caution: all current data will be replaced by the backup from ' + a + '. Continue?'],
+  [/^„(.+)“ mit allen Seiten löschen\?$/, (m, a) => 'Delete “' + a + '” with all pages?'],
+  [/^Home Office ab jetzt mit dem Kalender „(.+)“ abgleichen\?$/, (m, a) => 'Sync Home Office with the calendar “' + a + '” from now on?'],
+  [/^Dieser Ordner überschneidet sich mit dem Ordner von (.+)\. Dann könnten Daten gemischt werden\. Trotzdem übernehmen\?$/, (m, a) => 'This folder overlaps with the folder of ' + T(a) + '. Data could get mixed. Use it anyway?'],
+  [/^Marke Nr\. (\d+) wieder als frei markieren\?$/, (m, a) => 'Mark stamp no. ' + a + ' as free again?'],
+  [/^Marke Nr\. (\d+) löschen\?$/, (m, a) => 'Delete stamp no. ' + a + '?'],
+  [/^(\d+) benutzte Marken endgültig entfernen\?$/, (m, a) => 'Permanently remove ' + a + ' used stamps?'],
+  [/^E-Mail gesendet – aber die Kopie konnte nicht im Ordner „Gesendet“ abgelegt werden: ([\s\S]+)$/, (m, a) => 'Email sent – but the copy could not be saved in the “Sent” folder: ' + a]
+];
+/* 2.20: Kontoauszug-Import */
+Object.assign(W, {
+  'Kontoauszug prüfen': 'Check bank statement', 'Kontoauszug importieren': 'Import bank statement', 'Beispiel-Auszug': 'Sample statement', 'Weiter zur Prüfung': 'Continue to review',
+  'IBAN': 'IBAN', 'Zeitraum': 'Period', 'Quelle': 'Source', 'PDF': 'PDF', 'CSV': 'CSV', 'gelesen von Gemini': 'read by Gemini', 'auf diesem Gerät gelesen': 'read on this device',
+  '— kein Konto —': '— no account —', 'Verwendungszweck': 'Reference', 'doppelt': 'duplicate', 'prüfen': 'check',
+  'gelb = unsicher, bitte prüfen': 'yellow = uncertain, please check', 'grau = schon vorhanden (wird nicht übernommen)': 'grey = already exists (will not be added)', 'Geänderte Kategorien merkt sich das Programm.': 'The program remembers categories you change.',
+  'Konto erkannt über IBAN': 'Account recognised by IBAN', 'Dieses Konto ist noch nicht angelegt': 'This account has not been created yet', 'Konto anlegen': 'Create account', 'Konto angelegt': 'Account created',
+  'Spalte Datum': 'Date column', 'Spalte Betrag': 'Amount column', 'Spalte Empfänger / Auftraggeber': 'Payee / payer column', 'Spalte Verwendungszweck': 'Reference column',
+  'Spalte Soll (falls kein Betrag)': 'Debit column (if no amount)', 'Spalte Haben (falls kein Betrag)': 'Credit column (if no amount)', 'Keine Buchungen erkannt – bitte die Spalten oben zuordnen.': 'No transactions found – please assign the columns above.',
+  'Umbuchung (eigene Konten)': 'Transfer (own accounts)', 'Energie & Telekommunikation': 'Energy & telecoms', 'Steuern & Kredite': 'Taxes & loans', 'Online-Einkauf & Geschenke': 'Online shopping & gifts',
+  'Kontoauszug lesen': 'Read bank statement', 'An Gemini schicken': 'Send to Gemini', 'Gemini liest den Kontoauszug …': 'Gemini is reading the bank statement …', 'Kontoauszug konnte nicht gelesen werden': 'The bank statement could not be read',
+  'Bitte eine PDF- oder CSV-Datei wählen.': 'Please choose a PDF or CSV file.', 'Im Kontoauszug wurden keine Buchungen gefunden.': 'No transactions were found in the bank statement.', 'Die Datei ist zu groß für die KI (über 18 MB).': 'The file is too large for the AI (over 18 MB).',
+  'Im Demo-Modus wird nichts an die KI geschickt. Stattdessen wird ein nachgestellter Beispiel-Auszug gezeigt.': 'Nothing is sent to the AI in demo mode. A simulated sample statement is shown instead.',
+  'Den Kontoauszug zum Lesen an Gemini (Google) schicken? Die Buchungen werden danach zuerst zur Prüfung angezeigt – gespeichert wird erst nach deiner Bestätigung.': 'Send the bank statement to Gemini (Google) to be read? The transactions are shown for review first – nothing is saved until you confirm.',
+  'Saldenprüfung stimmt': 'Balance check correct', 'Saldenprüfung stimmt nicht': 'Balance check does not match'
+});
+const regelnKA = T => [
+  [/^(\d+) Buchungen erkannt$/, (m, a) => a + ' transactions found'], [/^(\d+) neu$/, (m, a) => a + ' new'], [/^(\d+) schon vorhanden$/, (m, a) => a + ' already exist'], [/^(\d+) unsicher$/, (m, a) => a + ' uncertain'],
+  [/^(\d+) Buchungen übernehmen$/, (m, a) => 'Add ' + a + ' transactions'], [/^(\d+) Buchungen übernommen$/, (m, a) => a + ' transactions added'],
+  [/^(\d+) Buchungen haben kein gültiges Datum\. Bitte ergänzen oder abwählen\.$/, (m, a) => a + ' transactions have no valid date. Please add one or untick them.'],
+  [/^alter Kontostand (.+) \+ Buchungen (.+) = neuer Kontostand (.+)$/, (m, a, b, c) => 'old balance ' + a + ' + transactions ' + b + ' = new balance ' + c],
+  [/^Abweichung (.+)\. Laut Auszug (.+), berechnet (.+)\. Bitte Beträge prüfen\.$/, (m, a, b, c) => 'difference ' + a + '. Statement says ' + b + ', calculated ' + c + '. Please check the amounts.'],
+  [/^Die IBAN (.+) wird beim Übernehmen bei „(.+)“ gespeichert\.$/, (m, a, b) => 'The IBAN ' + a + ' will be saved with “' + b + '” when you add.'],
+  [/^Kontostand (.+) am (.+)$/, (m, a, b) => 'balance ' + a + ' on ' + b]
+];
+window.OH_EN = { W, MON, regeln: (T, W) => regeln(T, W).concat(regeln220(T), regelnKA(T)) };
 })();

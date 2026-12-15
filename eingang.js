@@ -473,7 +473,7 @@
   async function demoStart() {
     if (MODE !== 'demo') return toast('„Aufgabe probieren“ gibt es nur im Demo-Modus.');
     const laufend = L().find(x => x.typ === 'demo' && !['erledigt', 'ignoriert'].includes(x.status));
-    if (laufend) { if (!confirm('Eine Probe läuft schon. Neu starten?')) { if (window.ohCommand) window.ohCommand.karte(laufend.id); return; } return demoNeustart(); }
+    if (laufend) { if (!(await ohFrage('Eine Probe läuft schon. Neu starten?'))) { if (window.ohCommand) window.ohCommand.karte(laufend.id); return; } return demoNeustart(); }
     const blob = await briefBild(), fileId = uid(); await filePut(fileId, { blob, name: 'Auslaenderbehoerde-Probe.png', type: 'image/png' });
     const it = { id: uid(), typ: 'demo', titel: 'Brief der Ausländerbehörde (Probe)', von: 'Ausländerbehörde Dachau', status: 'liest', docIds: [], schritte: [], created: new Date().toISOString() };
     const d = { id: uid(), added: today(), title: 'Schreiben der Ausländerbehörde (Probe)', personId: '', category: 'Behörde', sender: 'Ausländerbehörde Dachau', date: today(), caseId: '', deadline: '', tags: 'Probe', notes: '', fileId, fileName: 'Auslaenderbehoerde-Probe.png', fileType: 'image/png', fileSize: blob.size, demoRun: it.id };

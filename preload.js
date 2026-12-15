@@ -63,6 +63,7 @@ contextBridge.exposeInMainWorld('officeHome', {
   kiSetKey: (key, model) => ipcRenderer.invoke('oh:kiSetKey', key, model),
   kiAnalyze: (doc) => ipcRenderer.invoke('oh:kiAnalyze', doc),
   kiSchreiben: (doc) => ipcRenderer.invoke('oh:kiSchreiben', doc),
+  kiKontoauszug: (doc) => ipcRenderer.invoke('oh:kiKontoauszug', doc),
   gStatus: () => ipcRenderer.invoke('oh:gStatus'),
   gSetClient: (id, secret) => ipcRenderer.invoke('oh:gSetClient', id, secret),
   gConnect: () => ipcRenderer.invoke('oh:gConnect'),

@@ -276,6 +276,89 @@ const R = [
   [/^Rückfrage geklärt: (.+)$/, (m, a) => 'تم توضيح السؤال: ' + T(a)], [/^Version (\S+) verfügbar\.?$/, (m, a) => 'النسخة ' + a + ' متوفرة.'], [/^Neue Version (\S+) verfügbar$/, (m, a) => 'نسخة جديدة ' + a + ' متوفرة'],
   [/^Ordner von (.+)$/, (m, a) => 'مجلد ' + T(a)], [/^Überschneidet sich mit (.+) – bitte für jede Person einen eigenen Ordner wählen\.$/, (m, a) => 'يتداخل مع ' + a + ' – اختر مجلداً خاصاً لكل شخص.']
 ];
+/* 2.20: eigene Fenster (dialog.js) – Titel, Texte, Knöpfe */
+Object.assign(W, {
+  "Hinweis": "تنبيه", "Eingabe": "إدخال", "Bitte bestätigen": "الرجاء التأكيد", "OK": "موافق", "Übernehmen": "اعتماد", "Löschen": "حذف", "Entfernen": "إزالة", "Aufheben": "إلغاء الرابط", "Trennen": "فصل", "Ersetzen": "استبدال",
+  "Wirklich löschen?": "أكيد بدك تحذف؟",
+  "Link aufheben?": "إلغاء الرابط؟", "Die Datei wird aus deinem Google Drive gelöscht und der Link funktioniert nicht mehr – auch nicht in bereits verschickten Briefen.": "الملف رح ينحذف من Google Drive والرابط ما عاد يشتغل – حتى بالرسائل اللي انبعتت.",
+  "Es gibt noch gelb markierte Stellen bzw. keinen Empfänger. Trotzdem als E-Mail vorbereiten?": "في لسا أماكن معلّمة بالأصفر أو ما في مستلم. بدك تجهّزها كإيميل بكل الأحوال؟",
+  "Es gibt noch gelb markierte Stellen bzw. keinen Empfänger. Trotzdem drucken?": "في لسا أماكن معلّمة بالأصفر أو ما في مستلم. بدك تطبع بكل الأحوال؟",
+  "Es gibt noch gelb markierte Stellen bzw. keinen Empfänger. Trotzdem als PDF speichern?": "في لسا أماكن معلّمة بالأصفر أو ما في مستلم. بدك تحفظ PDF بكل الأحوال؟",
+  "Wurde der Brief gedruckt?": "انطبعت الرسالة؟", "Dann die Internetmarke als benutzt markieren.": "إذا نعم، الطابع رح يتعلّم إنو مستعمل.",
+  "Wirklich ALLE Daten löschen?": "أكيد بدك تحذف كل البيانات؟", "Das kann nicht rückgängig gemacht werden.": "ما في رجعة بعد هالخطوة.",
+  "Zur Bestätigung bitte LÖSCHEN eingeben": "للتأكيد اكتب LÖSCHEN", "Name der Vorlage": "اسم القالب", "Link": "الرابط", "Geräte-ID": "رقم الجهاز", "Kopieren": "نسخ",
+  "Einrichtungs-Assistent erneut öffnen?": "تفتح مساعد الإعداد من جديد؟", "Vorhandene Daten bleiben erhalten.": "البيانات الموجودة بتضل محفوظة.",
+  "Alle Demo-Daten durch einen frischen Beispiel-Datenbestand ersetzen? Deine echten Daten (Live) bleiben unberührt.": "تستبدل كل بيانات العرض ببيانات تجريبية جديدة؟ بياناتك الحقيقية (Live) ما بتتغيّر.",
+  "Vorlage löschen?": "حذف القالب؟", "Brief löschen?": "حذف الرسالة؟",
+  "Verbindung zum Gedächtnis trennen?": "فصل الاتصال بالذاكرة؟", "Es wird nichts gelöscht.": "ما رح ينحذف شي.",
+  "Diesen Eintrag endgültig löschen?": "حذف هالعنصر نهائياً؟",
+  "Hast du den Wiederherstellungsschlüssel wirklich notiert?": "أكيد سجّلت مفتاح الاسترجاع؟", "Er wird danach nicht mehr angezeigt.": "بعدها ما عاد رح يبيّن.",
+  "Diese Seite löschen?": "حذف هالصفحة؟",
+  "Es ist noch kein Gemini-Schlüssel eingetragen. Jetzt zu den Einstellungen?": "لسا ما في مفتاح Gemini. تروح عالإعدادات هلق؟",
+  "Gemini-Schlüssel löschen?": "حذف مفتاح Gemini؟",
+  "Die Termine aus Home Office werden dorthin verschoben.": "مواعيد Home Office رح تنتقل لهونيك.",
+  "Verbindung zu Google Kalender trennen?": "فصل الاتصال بتقويم Google؟", "Die Termine bleiben in beiden Kalendern erhalten.": "المواعيد بتضل بالتقويمين.",
+  "Nur wenn sie wirklich nicht auf einem Brief klebt bzw. gedruckt wurde.": "بس إذا فعلاً مش ملزوق على رسالة أو ما انطبع.",
+  "Kein freier Vorrat mehr. Jetzt ein Marken-PDF laden?": "ما ضل طوابع فاضية. تحمّل ملف طوابع PDF هلق؟",
+  "Es ist noch kein E-Mail-Konto verbunden. Jetzt im Bereich „E-Mail“ verbinden?": "لسا ما في حساب إيميل مربوط. تربطو هلق من قسم «البريد»؟",
+  "Konto entfernen?": "إزالة الحساب؟", "Die bereits abgerufenen E-Mails bleiben im Programm.": "الإيميلات اللي انجابت بتضل بالبرنامج.",
+  "Eine Probe läuft schon. Neu starten?": "في تجربة شغّالة. تبلّش من جديد؟",
+  "Alle Mitteilungen löschen?": "حذف كل الإشعارات؟",
+  "Abgleich mit Google fehlgeschlagen": "فشلت المزامنة مع Google", "Ausgabe fehlgeschlagen": "فشل الإخراج", "Bitte Client-ID und Clientschlüssel eintragen.": "اكتب Client-ID ومفتاح العميل لو سمحت.",
+  "Bitte einen Betrag größer als 0 eingeben.": "اكتب مبلغ أكبر من 0 لو سمحت.", "Bitte zuerst die Vollmacht als PDF hochladen.": "ارفع الوكالة كـ PDF أول لو سمحت.",
+  "Datei ist keine Home-Office-Sicherung.": "الملف مش نسخة احتياطية من Home Office.", "Datei ist keine gültige Sicherung.": "الملف مش نسخة احتياطية صالحة.", "Datei konnte nicht gelesen werden": "ما قدرت إقرأ الملف",
+  "Der Tresor wurde inzwischen gesperrt. Bitte neu entsperren.": "الخزنة انقفلت بهالوقت. افتحها من جديد لو سمحت.", "Der Wiederherstellungsschlüssel ist falsch.": "مفتاح الاسترجاع غلط.",
+  "Die Datei der Vollmacht wurde nicht gefunden.": "ما لقيت ملف الوكالة.", "Die KI gibt es nur im installierten Programm.": "الذكاء الاصطناعي موجود بس بالبرنامج المثبّت.", "Die Passwörter stimmen nicht überein.": "كلمات السر مش متطابقة.",
+  "Eintragen fehlgeschlagen": "فشل التسجيل", "Festhalten fehlgeschlagen": "فشل الحفظ بالذاكرة", "Freigabelink konnte nicht erstellt werden": "ما قدرت أعمل رابط المشاركة", "unbekannter Fehler": "خطأ مش معروف", "Fehler": "خطأ",
+  "Im Demo-Modus gibt es keine Sicherung – das sind nur Beispieldaten. Für deine echten Daten oben auf „Live“ umschalten.": "بوضع العرض ما في نسخ احتياطي – هي بيانات تجريبية بس. لبياناتك الحقيقية حوّل لفوق على «Live».",
+  "Im Demo-Modus nicht möglich. Bitte oben zuerst auf „Live“ umschalten.": "مش ممكن بوضع العرض. حوّل لفوق على «Live» أول لو سمحت.",
+  "Im Demo-Modus wird nichts an die KI geschickt – das sind nur Beispieldaten.": "بوضع العرض ما في شي بينبعت للذكاء الاصطناعي – هي بيانات تجريبية بس.", "Im Demo-Modus wird nichts an die KI geschickt.": "بوضع العرض ما في شي بينبعت للذكاء الاصطناعي.",
+  "Im Demo-Modus wird nichts zu Google hochgeladen.": "بوضع العرض ما في شي بينرفع على Google.",
+  "In der Datei wurden keine Marken erkannt. Bitte ein Marken-PDF der Deutschen Post oder einen gut lesbaren Scan des Bogens wählen.": "ما لقيت طوابع بالملف. اختار ملف طوابع PDF من Deutsche Post أو مسح واضح للورقة.",
+  "Konnte nicht aufgehoben werden": "ما قدرت ألغيه", "Mindestens 10 Zeichen.": "عالأقل 10 أحرف.", "Nicht gesendet": "ما انبعت", "Notiz gespeichert, aber Erinnerung fehlgeschlagen": "الملاحظة انحفظت، بس التذكير فشل",
+  "PDF fehlgeschlagen": "فشل PDF", "PDF konnte nicht erstellt werden": "ما قدرت أعمل PDF", "Scannen nicht möglich": "المسح مش ممكن", "Speichern fehlgeschlagen": "فشل الحفظ", "Tresor ist gesperrt.": "الخزنة مقفولة.", "Verbinden fehlgeschlagen": "فشل الاتصال",
+  "Ordner konnte nicht gewählt werden.": "ما قدرت إختار المجلد.",
+  "Den Ordner wählst du unter E-Mail → Konten → Bearbeiten.": "المجلد بتختارو من البريد ← الحسابات ← تعديل."
+});
+R.push(
+  [/^Für (.+) jetzt den eigenen Ordner im Gedächtnis wählen\?$/, (m, a) => 'تختار هلق مجلد خاص بالذاكرة لـ' + T(a) + '؟'],
+  [/^Home Office liest und schreibt für diese Person dann nur dort\.$/, () => 'Home Office رح يقرأ ويكتب لهالشخص بس هونيك.'],
+  [/^Für (.+) ist noch kein Ordner im Gedächtnis gewählt\. Jetzt wählen\?$/, (m, a) => 'لسا ما في مجلد ذاكرة لـ' + T(a) + '. تختارو هلق؟'],
+  [/^Den bisherigen Text durch die Vorlage „(.+)“ ersetzen\?$/, (m, a) => 'تستبدل النص الحالي بالقالب «' + a + '»؟'],
+  [/^Achtung: Alle aktuellen Daten werden durch die Sicherung vom (.+) ersetzt\. Fortfahren\?$/, (m, a) => 'انتبه: كل البيانات الحالية رح تنستبدل بالنسخة الاحتياطية من ' + a + '. بدك تكمّل؟'],
+  [/^„(.+)“ mit allen Seiten löschen\?$/, (m, a) => 'حذف «' + a + '» مع كل الصفحات؟'],
+  [/^Home Office ab jetzt mit dem Kalender „(.+)“ abgleichen\?$/, (m, a) => 'تزامن Home Office من هلق مع التقويم «' + a + '»؟'],
+  [/^Dieser Ordner überschneidet sich mit dem Ordner von (.+)\. Dann könnten Daten gemischt werden\. Trotzdem übernehmen\?$/, (m, a) => 'هالمجلد متداخل مع مجلد ' + T(a) + '. ممكن تختلط البيانات. بدك تعتمدو بكل الأحوال؟'],
+  [/^Marke Nr\. (\d+) wieder als frei markieren\?$/, (m, a) => 'ترجّع الطابع رقم ' + a + ' فاضي؟'],
+  [/^Marke Nr\. (\d+) löschen\?$/, (m, a) => 'حذف الطابع رقم ' + a + '؟'],
+  [/^(\d+) benutzte Marken endgültig entfernen\?$/, (m, a) => 'إزالة ' + a + ' طوابع مستعملة نهائياً؟'],
+  [/^E-Mail gesendet – aber die Kopie konnte nicht im Ordner „Gesendet“ abgelegt werden: ([\s\S]+)$/, (m, a) => 'الإيميل انبعت – بس النسخة ما انحفظت بمجلد «المرسل»: ' + a]
+);
+/* 2.20: Kontoauszug-Import */
+Object.assign(W, {
+  "Kontoauszug prüfen": "مراجعة كشف الحساب", "Kontoauszug importieren": "استيراد كشف حساب", "Beispiel-Auszug": "كشف تجريبي", "Weiter zur Prüfung": "للمراجعة",
+  "IBAN": "IBAN", "Zeitraum": "الفترة", "Quelle": "المصدر", "PDF": "PDF", "CSV": "CSV", "gelesen von Gemini": "قرأه Gemini", "auf diesem Gerät gelesen": "انقرأ على هالجهاز",
+  "— kein Konto —": "— بلا حساب —", "Verwendungszweck": "سبب الدفع", "doppelt": "مكرر", "prüfen": "راجع",
+  "gelb = unsicher, bitte prüfen": "أصفر = مش أكيد، راجعه", "grau = schon vorhanden (wird nicht übernommen)": "رمادي = موجود من قبل (ما رح ينضاف)", "Geänderte Kategorien merkt sich das Programm.": "البرنامج بيتذكر التصنيفات اللي بتغيّرها.",
+  "Konto erkannt über IBAN": "انعرف الحساب من IBAN", "Dieses Konto ist noch nicht angelegt": "هالحساب لسا مش مسجّل", "Konto anlegen": "إضافة الحساب", "Konto angelegt": "انضاف الحساب",
+  "Spalte Datum": "عمود التاريخ", "Spalte Betrag": "عمود المبلغ", "Spalte Empfänger / Auftraggeber": "عمود المستفيد / المرسل", "Spalte Verwendungszweck": "عمود سبب الدفع",
+  "Spalte Soll (falls kein Betrag)": "عمود المدين (إذا ما في مبلغ)", "Spalte Haben (falls kein Betrag)": "عمود الدائن (إذا ما في مبلغ)", "Keine Buchungen erkannt – bitte die Spalten oben zuordnen.": "ما انعرفت ولا حركة – حدّد الأعمدة فوق لو سمحت.",
+  "Umbuchung (eigene Konten)": "تحويل بين حساباتي", "Energie & Telekommunikation": "طاقة واتصالات", "Steuern & Kredite": "ضرايب وقروض", "Online-Einkauf & Geschenke": "تسوّق أونلاين وهدايا",
+  "Kontoauszug lesen": "قراءة كشف الحساب", "An Gemini schicken": "ابعت لـ Gemini", "Gemini liest den Kontoauszug …": "Gemini عم يقرأ كشف الحساب …", "Kontoauszug konnte nicht gelesen werden": "ما قدرت إقرأ كشف الحساب",
+  "Bitte eine PDF- oder CSV-Datei wählen.": "اختار ملف PDF أو CSV لو سمحت.", "Im Kontoauszug wurden keine Buchungen gefunden.": "ما لقيت حركات بكشف الحساب.", "Die Datei ist zu groß für die KI (über 18 MB).": "الملف كبير كتير على الذكاء الاصطناعي (أكتر من 18 MB).",
+  "Im Demo-Modus wird nichts an die KI geschickt. Stattdessen wird ein nachgestellter Beispiel-Auszug gezeigt.": "بوضع العرض ما في شي بينبعت للذكاء الاصطناعي. بدالو رح يبيّن كشف تجريبي.",
+  "Den Kontoauszug zum Lesen an Gemini (Google) schicken? Die Buchungen werden danach zuerst zur Prüfung angezeigt – gespeichert wird erst nach deiner Bestätigung.": "تبعت كشف الحساب لـ Gemini (Google) لحتى يقرأه؟ الحركات رح تبيّن أول للمراجعة – وما بينحفظ شي إلا بعد ما تأكد.",
+  "Saldenprüfung stimmt": "فحص الرصيد مظبوط", "Saldenprüfung stimmt nicht": "فحص الرصيد مش مظبوط"
+});
+R.push(
+  [/^(\d+) Buchungen erkannt$/, (m, a) => 'انعرفت ' + a + ' حركة'], [/^(\d+) neu$/, (m, a) => a + ' جديدة'], [/^(\d+) schon vorhanden$/, (m, a) => a + ' موجودة من قبل'], [/^(\d+) unsicher$/, (m, a) => a + ' مش أكيدة'],
+  [/^(\d+) Buchungen übernehmen$/, (m, a) => 'إضافة ' + a + ' حركة'], [/^(\d+) Buchungen übernommen$/, (m, a) => 'انضافت ' + a + ' حركة'],
+  [/^(\d+) Buchungen haben kein gültiges Datum\. Bitte ergänzen oder abwählen\.$/, (m, a) => a + ' حركات ما إلها تاريخ صحيح. كمّلو أو شيل الإشارة عنهن.'],
+  [/^alter Kontostand (.+) \+ Buchungen (.+) = neuer Kontostand (.+)$/, (m, a, b, c) => 'الرصيد القديم ' + a + ' + الحركات ' + b + ' = الرصيد الجديد ' + c],
+  [/^Abweichung (.+)\. Laut Auszug (.+), berechnet (.+)\. Bitte Beträge prüfen\.$/, (m, a, b, c) => 'فرق ' + a + '. حسب الكشف ' + b + '، والمحسوب ' + c + '. راجع المبالغ لو سمحت.'],
+  [/^Die IBAN (.+) wird beim Übernehmen bei „(.+)“ gespeichert\.$/, (m, a, b) => 'الـ IBAN ' + a + ' رح ينحفظ عند «' + b + '» لما تضيف.'],
+  [/^Kontostand (.+) am (.+)$/, (m, a, b) => 'الرصيد ' + a + ' بتاريخ ' + b]
+);
 /* 2.19: Erscheinungsbild Glas / Klassisch */
 Object.assign(W, {
   "Aufgabe probieren": "جرّب مهمة", "Büro-Team": "فريق المكتب", "Büro öffnen →": "افتح المكتب ←", "arbeiten gerade": "عم يشتغلوا هلق", "außer Dienst": "خارج الدوام",

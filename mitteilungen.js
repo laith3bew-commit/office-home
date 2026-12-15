@@ -5,6 +5,9 @@
 (function () {
   /* ---------- Neuigkeiten je Version (neueste zuerst) ---------- */
   const NEU = [
+    { v: '2.20.0', datum: '2026-12-15', de: ['Eigene Bestätigungsfenster im Stil des Programms statt der Windows-Fenster – passend zu Glas/Klassisch, Hell/Dunkel und allen drei Sprachen. Enter bestätigt, Esc bricht ab, Löschen ist immer rot.', 'Finanzen → „Kontoauszug importieren“: PDF-Auszüge liest Gemini, CSV-Dateien liest das Programm selbst. Vor dem Speichern zeigt eine Prüftabelle alle Buchungen (gelb = unsicher, grau = schon vorhanden), prüft den Kontostand und erkennt das Konto an der IBAN – ein unbekanntes Konto lässt sich gleich anlegen.', 'Neue Kategorien: Energie & Telekommunikation, Steuern & Kredite, Online-Einkauf & Geschenke sowie „Umbuchung (eigene Konten)“, die weder als Einnahme noch als Ausgabe zählt. Versicherungen wie Zahnzusatz oder private Rentenversicherung werden jetzt besser erkannt.'],
+      ar: ['نوافذ التأكيد صارت بشكل البرنامج بدل نوافذ الويندوز – بتمشي مع الزجاج/الكلاسيكي والفاتح/الغامق وكل اللغات. Enter للتأكيد، Esc للإلغاء، والحذف دايماً أحمر.', 'المالية ← «استيراد كشف حساب»: ملفات PDF بيقرأها Gemini، وملفات CSV بيقرأها البرنامج لحالو. قبل الحفظ بيبيّن جدول مراجعة لكل الحركات (أصفر = مش أكيد، رمادي = موجود من قبل)، وبيفحص الرصيد وبيعرف الحساب من الـ IBAN – والحساب الجديد فيك تضيفو فوراً.', 'تصنيفات جديدة: طاقة واتصالات، ضرايب وقروض، تسوّق أونلاين وهدايا، و«تحويل بين حساباتي» اللي ما بينحسب لا دخل ولا مصروف. والتأمينات متل تأمين الأسنان والتأمين التقاعدي الخاص صارت تنعرف أحسن.'],
+      en: ['Confirmation windows now match the program instead of the Windows style – for Glass/Classic, light/dark and all three languages. Enter confirms, Esc cancels, delete is always red.', 'Finances → “Import bank statement”: PDF statements are read by Gemini, CSV files by the program itself. Before saving, a review table shows all transactions (yellow = uncertain, grey = already exists), checks the balance and recognises the account by its IBAN – an unknown account can be created right away.', 'New categories: Energy & telecoms, Taxes & loans, Online shopping & gifts and “Transfer (own accounts)”, which counts neither as income nor as expense. Insurance such as dental or private pension insurance is now recognised better.'] },
     { v: '2.19.1', datum: '2026-12-09', de: ['Büro: Startet die Morgenbesprechung, während jemand gerade eine Akte übergibt, wird die Aufgabe nur noch einmal vergeben, und niemand verlässt die Besprechung vorzeitig.', 'Büro: Seltene Fehlermeldung nach der Morgenbesprechung behoben (die Sekretärin holte manchmal „leere“ Post ab).'],
       ar: ['المكتب: إذا بلّش اجتماع الصبح وموظف عم يسلّم ملف، المهمة بتنعطى مرة وحدة بس، وما حدا بيترك الاجتماع قبل ما يخلص.', 'المكتب: تصلّحت رسالة خطأ نادرة بعد اجتماع الصبح (السكرتيرة كانت أحياناً تروح تجيب بريد فاضي).'],
       en: ['Office: If the morning meeting starts while someone is handing over a file, the task is now assigned only once and nobody leaves the meeting early.', 'Office: Fixed a rare error after the morning meeting (the secretary sometimes went to collect “empty” mail).'] },
@@ -200,11 +203,11 @@
         : `<div class="empty">${icon('info')}<div>Keine Mitteilungen.</div></div>`}</div>
       <div class="mzfoot"><button class="btn sm" data-mz="neu">${icon('info')}Was ist neu?</button><span class="grow"></span><a class="small" href="#/settings?tab=google" data-mz="zu">Erinnerungen einstellen</a></div>`;
   }
-  function klick(e) {
+  async function klick(e) {
     const b = e.target.closest('[data-mz]'); if (!b) return; const a = b.dataset.mz, L = liste();
     if (a === 'weg') { e.stopPropagation(); S.mitteilungen = L.filter(m => m.id !== b.dataset.id); save(); badge(); return zeichnen(); }
     if (a === 'alle') { L.forEach(m => m.read = true); save(); badge(); return zeichnen(); }
-    if (a === 'leeren') { if (!confirm('Alle Mitteilungen löschen?')) return; S.mitteilungen = []; save(); badge(); return zeichnen(); }
+    if (a === 'leeren') { if (!(await ohFrage('Alle Mitteilungen löschen?'))) return; S.mitteilungen = []; save(); badge(); return zeichnen(); }
     if (a === 'neu') { zu(); return neuFenster(null, true); }
     if (a === 'zu') return zu();
     if (a === 'item') { const m = L.find(x => x.id === b.dataset.id); if (!m) return; m.read = true; save(); badge();

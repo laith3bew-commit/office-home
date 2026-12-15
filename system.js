@@ -60,7 +60,7 @@
       if (a === 'zu') return closeModal();
       if (a === 'spaeter') { try { localStorage.setItem(KEY, f.map(x => x.id).sort().join(',')); } catch (er) {} return closeModal(); }
       if (a === 'neu') { letzte = null; return zeigen(true); }
-      if (a === 'claude') { const txt = auftrag(f); try { await navigator.clipboard.writeText(txt); toast(T('Auftrag für Claude kopiert – jetzt bei Claude einfügen (Strg+V)', 'الطلب انسخ – الصقو هلأ عند Claude (Ctrl+V)')); } catch (er) { prompt(T('Diesen Text bei Claude einfügen:', 'الصق هالنص عند Claude:'), txt); } return; }
+      if (a === 'claude') { const txt = auftrag(f); try { await navigator.clipboard.writeText(txt); toast(T('Auftrag für Claude kopiert – jetzt bei Claude einfügen (Strg+V)', 'الطلب انسخ – الصقو هلأ عند Claude (Ctrl+V)')); } catch (er) { ohEingabe(T('Diesen Text bei Claude einfügen:', 'الصق هالنص عند Claude:'), txt); } return; }
       if (a.startsWith('link:')) { const x = r.liste.find(y => y.id === a.slice(5)); if (x && x.link) window.open(x.link, '_blank'); }
     });
   }

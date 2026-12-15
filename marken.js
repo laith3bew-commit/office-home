@@ -111,9 +111,9 @@
       const m = b && b.dataset.id && marken().find(x => x.id === b.dataset.id);
       if (a === 'import') { setTimeout(importieren, 30); return true; }
       if (a === 'benutzt' && m) { m.used = { at: new Date().toISOString(), letterId: '', subject: 'von Hand markiert' }; m.reserved = ''; save(); setTimeout(verwalten, 10); return true; }
-      if (a === 'frei' && m) { if (!confirm('Marke Nr. ' + m.nr + ' wieder als frei markieren? Nur wenn sie wirklich nicht auf einem Brief klebt bzw. gedruckt wurde.')) return false; m.used = null; m.reserved = ''; save(); setTimeout(verwalten, 10); return true; }
-      if (a === 'weg' && m) { if (!confirm('Marke Nr. ' + m.nr + ' löschen?')) return false; await fileDel(m.fileId); S.marken = marken().filter(x => x.id !== m.id); save(); setTimeout(verwalten, 10); return true; }
-      if (a === 'leeren') { const u = marken().filter(x => x.used); if (!confirm(u.length + ' benutzte Marken endgültig entfernen?')) return false; for (const x of u) await fileDel(x.fileId); S.marken = marken().filter(x => !x.used); save(); setTimeout(verwalten, 10); return true; }
+      if (a === 'frei' && m) { if (!(await ohFrage('Marke Nr. ' + m.nr + ' wieder als frei markieren? Nur wenn sie wirklich nicht auf einem Brief klebt bzw. gedruckt wurde.'))) return false; m.used = null; m.reserved = ''; save(); setTimeout(verwalten, 10); return true; }
+      if (a === 'weg' && m) { if (!(await ohFrage('Marke Nr. ' + m.nr + ' löschen?'))) return false; await fileDel(m.fileId); S.marken = marken().filter(x => x.id !== m.id); save(); setTimeout(verwalten, 10); return true; }
+      if (a === 'leeren') { const u = marken().filter(x => x.used); if (!(await ohFrage(u.length + ' benutzte Marken endgültig entfernen?'))) return false; for (const x of u) await fileDel(x.fileId); S.marken = marken().filter(x => !x.used); save(); setTimeout(verwalten, 10); return true; }
       return true;
     }, async bg => { for (const im of bg.querySelectorAll('img[data-f]')) { const m = marken().find(x => x.fileId === im.dataset.f); if (m) im.src = await bildURL(m); } });
   }
@@ -124,7 +124,7 @@
     if (!m) { L.markeId = ''; L.markeImg = ''; L.markeMM = null; save(); return; }
     m.reserved = L.id; L.markeId = m.id; L.markeImg = await dataURL(m); L.markeMM = m.mmW ? { w: m.mmW, h: m.mmH } : null; L.useMarke = true; save();
   }
-  async function naechste(L) { const m = freie()[0]; if (!m) { if (confirm('Kein freier Vorrat mehr. Jetzt ein Marken-PDF laden?')) importieren(); return false; } await setzen(L, m); return true; }
+  async function naechste(L) { const m = freie()[0]; if (!m) { if ((await ohFrage('Kein freier Vorrat mehr. Jetzt ein Marken-PDF laden?'))) importieren(); return false; } await setzen(L, m); return true; }
   async function waehlen(L) {
     const F = freie(); if (!F.length) return naechste(L);
     dialog(`<h3>${icon('stempel')}Marke wählen</h3><p class="small muted" style="margin-top:0">${F.length} freie Marken.</p>

@@ -301,7 +301,7 @@
   function klick(e) {
     const t = e.target;
     const sv = t.closest('.cmdsens'); if (sv) { const show = !sv.classList.contains('shown'); sv.classList.toggle('shown', show); sv.textContent = show ? sv.dataset.v : maskVal(sv.dataset.v); return; }
-    const cp = t.closest('.cmdcopy'); if (cp) { navigator.clipboard.writeText(cp.dataset.v).then(() => toast('Kopiert'), () => prompt('Kopieren:', cp.dataset.v)); return; }
+    const cp = t.closest('.cmdcopy'); if (cp) { navigator.clipboard.writeText(cp.dataset.v).then(() => toast('Kopiert'), () => ohEingabe('Kopieren:', cp.dataset.v)); return; }
     const b = t.closest('[data-cmd]'); if (!b) return;
     const a = b.dataset.cmd;
     if (a === 'close') return schliessen();

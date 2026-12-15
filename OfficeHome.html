@@ -779,6 +779,7 @@ html[dir=rtl] .app.sidemini .sidetog svg{transform:scaleX(-1) rotate(180deg)}
 <body>
 <script src="i18n-en.js"></script>
 <script src="i18n.js"></script>
+<script src="dialog.js"></script>
 <script src="vorlagen.js"></script>
 <div class="app">
   <aside class="side">
@@ -1067,7 +1068,7 @@ function openForm({title, fields, data = {}, onSave, onDelete, saveLabel}){
     const b = e.target.closest('[data-m]'); if (e.target === bg) return closeModal(); if (!b) return; e.preventDefault();
     if (b.dataset.m === 'cancel') closeModal();
     if (b.dataset.m === 'ok') submit();
-    if (b.dataset.m === 'del' && confirm('Wirklich löschen?')) { onDelete(); closeModal(); }
+    if (b.dataset.m === 'del') ohFrage('Wirklich löschen?').then(j => { if (j) { onDelete(); closeModal(); } });
   });
   form.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'file') { e.preventDefault(); submit(); } });
   return form;
@@ -1158,7 +1159,7 @@ function prefillPerson(){ return UI.person === 'all' ? '' : UI.person; }
 function editPerson(p){
   openForm({title: p ? (p.self ? 'Mein Profil bearbeiten' : 'Person bearbeiten') : 'Person hinzufügen', fields: p && p.self ? F.person.filter(f => !/^poa/.test(f.k)) : F.person, data: p || {salutation:'Herr', color:'#4F6785'},
     onSave: v => { const o = Object.assign(p || {id:uid()}, v); upsert('persons', o); render();
-      if (!p && memOn() && confirm(`Für ${o.role} jetzt den eigenen Ordner im Gedächtnis wählen? Home Office liest und schreibt für diese Person dann nur dort.`)) setTimeout(() => ACT.memPickDir({id:o.id}), 50); },
+      if (!p && memOn()) ohFrage(`Für ${o.role} jetzt den eigenen Ordner im Gedächtnis wählen? Home Office liest und schreibt für diese Person dann nur dort.`).then(j => { if (j) setTimeout(() => ACT.memPickDir({id:o.id}), 50); }); },
     onDelete: p && S.persons.length > 1 ? () => { remove('persons', p.id); if (UI.person === p.id) UI.person = 'all'; render(); } : null});
 }
 function editContact(c, after, preset = {}){
@@ -1499,25 +1500,34 @@ function trendChip(cur, prev){
   const p = Math.round((cur - prev) / prev * 100); return `<span class="chip ${p >= 0 ? 'up' : 'down'}">${p >= 0 ? '↑' : '↓'} ${Math.abs(p)} %</span>`;
 }
 // ---------- Finanzen: Buchungen (Einnahmen / Ausgaben) ----------
-const BK_OUT = ['Wohnen', 'Lebensmittel', 'Gesundheit & Pflege', 'Mobilität', 'Versicherungen', 'Verträge & Abos', 'Freizeit', 'Kleidung', 'Behörden & Gebühren', 'Bargeld', 'Sonstiges'];
-const BK_IN = ['Rente', 'Gehalt', 'Sozialleistung', 'Pflegegeld', 'Erstattung', 'Sonstiges'];
+// 2.20: „Umbuchung (eigene Konten)“ verändert nur Kontostände – zählt weder als Einnahme noch als Ausgabe (bkZaehlt)
+const BK_UMB = 'Umbuchung (eigene Konten)';
+const BK_OUT = ['Wohnen', 'Energie & Telekommunikation', 'Lebensmittel', 'Gesundheit & Pflege', 'Mobilität', 'Versicherungen', 'Verträge & Abos', 'Steuern & Kredite', 'Online-Einkauf & Geschenke', 'Freizeit', 'Kleidung', 'Behörden & Gebühren', 'Bargeld', BK_UMB, 'Sonstiges'];
+const BK_IN = ['Rente', 'Gehalt', 'Sozialleistung', 'Pflegegeld', 'Erstattung', BK_UMB, 'Sonstiges'];
+const bkZaehlt = b => b.category !== BK_UMB;
 const BK_ALL = [...new Set([...BK_OUT, ...BK_IN])];
-const CONTRACT_TO_BK = {'Strom':'Wohnen', 'Gas':'Wohnen', 'Wasser':'Wohnen', 'Miete':'Wohnen', 'Versicherung':'Versicherungen', 'Kredit':'Sonstiges'};
+const CONTRACT_TO_BK = {'Strom':'Energie & Telekommunikation', 'Gas':'Energie & Telekommunikation', 'Internet / Telefon':'Energie & Telekommunikation', 'Mobilfunk':'Energie & Telekommunikation', 'Wasser':'Wohnen', 'Miete':'Wohnen', 'Versicherung':'Versicherungen', 'Kredit':'Steuern & Kredite'};
 const bkCatOfContract = c => CONTRACT_TO_BK[c.category] || 'Verträge & Abos';
 const AUTO_RULES = [
+  [/umbuchung|übertrag (auf|von) eigene|eigenes konto|eigene konten/i, 'ein', BK_UMB],
+  [/umbuchung|übertrag (auf|von) eigene|eigenes konto|eigene konten|sparplan|auf sparkonto/i, 'aus', BK_UMB],
   [/rentenversicherung|\brente\b|\bdrv\b|rentenservice/i, 'ein', 'Rente'],
   [/jobcenter|grundsicherung|sozialamt|wohngeld|kindergeld|familienkasse|bürgergeld/i, 'ein', 'Sozialleistung'],
   [/pflegekasse|pflegegeld/i, 'ein', 'Pflegegeld'],
   [/erstattung|rückerstattung|rueckerstattung/i, 'ein', 'Erstattung'],
   [/\blohn\b|gehalt|bezüge/i, 'ein', 'Gehalt'],
+  // Versicherungen zuerst (auch Zahnzusatz, private Renten-/Lebensversicherung), damit „…versicherung“ nicht bei Energie oder Steuern landet
+  [/versicherung|versich\.|zahnzusatz|zahnersatz|haftpflicht|hausrat|unfallvers|lebensvers|riester|rürup|ruerup|allianz|\bhuk\b|\bergo\b|\baxa\b|debeka|generali|signal iduna|\br\+v\b|\bdevk\b|\barag\b|barmenia|hansemerkur|hanse merkur|provinzial|württembergische|wuerttembergische|zurich|cosmosdirekt|alte leipziger|nürnberger|\blvm\b|\baok\b|techniker|barmer|\bdak\b|\bikk\b/i, 'aus', 'Versicherungen'],
+  [/finanzamt|kfz-steuer|kfzsteuer|grundsteuer|steuer|tilgung|darlehen|kredit|ratenzahlung|santander consumer|targobank|easycredit|smava|auxmoney/i, 'aus', 'Steuern & Kredite'],
+  [/stadtwerke|vattenfall|\be\.on\b|\beon\b|strom|energie|\bgas\b|\benbw\b|\brwe\b|telekom|vodafone|\bo2\b|telefonica|1&1|congstar|unitymedia|pyur|freenet|\baldi talk\b/i, 'aus', 'Energie & Telekommunikation'],
+  [/amazon|\bamzn\b|ebay|\botto\b|temu|shein|aliexpress|paypal|klarna|geschenk|gutschein|blume|fleurop/i, 'aus', 'Online-Einkauf & Geschenke'],
   [/rewe|edeka|aldi|lidl|netto|penny|kaufland|norma|globus|bäcker|baecker|metzger|dm-drogerie|rossmann/i, 'aus', 'Lebensmittel'],
   [/apotheke|arzt|praxis|klinik|krankenhaus|sanitätshaus|pflegedienst|zuzahlung|physio/i, 'aus', 'Gesundheit & Pflege'],
   [/tankstelle|\baral\b|\bshell\b|\besso\b|\bjet\b|deutsche bahn|db vertrieb|\bbvg\b|\bmvg\b|\bhvv\b|fahrkarte|parkhaus/i, 'aus', 'Mobilität'],
-  [/miete|wohnungsbau|hausverwaltung|nebenkosten|stadtwerke|vattenfall|\be\.on\b|\beon\b|strom|energie/i, 'aus', 'Wohnen'],
-  [/versicherung|allianz|\bhuk\b|\bergo\b|\baxa\b|debeka|\baok\b|techniker|barmer|\bdak\b|\bikk\b/i, 'aus', 'Versicherungen'],
-  [/telekom|vodafone|\bo2\b|telefonica|1&1|netflix|spotify|prime|rundfunk|beitragsservice|disney|sky deutschland/i, 'aus', 'Verträge & Abos'],
+  [/miete|wohnungsbau|hausverwaltung|nebenkosten|wasser/i, 'aus', 'Wohnen'],
+  [/netflix|spotify|prime|rundfunk|beitragsservice|disney|sky deutschland/i, 'aus', 'Verträge & Abos'],
   [/geldautomat|bargeld|auszahlung|\batm\b/i, 'aus', 'Bargeld'],
-  [/finanzamt|stadtkasse|gemeindekasse|gebühr|landratsamt|bürgeramt|amtsgericht/i, 'aus', 'Behörden & Gebühren'],
+  [/stadtkasse|gemeindekasse|gebühr|landratsamt|bürgeramt|amtsgericht/i, 'aus', 'Behörden & Gebühren'],
   [/h&m|c&a|zalando|primark|deichmann|kik\b|takko/i, 'aus', 'Kleidung'],
   [/kino|restaurant|café|cafe|lieferando|urlaub|hotel|reise/i, 'aus', 'Freizeit']
 ];
@@ -1533,7 +1543,7 @@ const monFirst = ym => ym + '-01';
 const monLast = ym => isoDate(new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0));
 const bkInPerson = b => UI.person === 'all' || !b.personId || b.personId === UI.person;
 const bkNet = b => (b.type === 'ein' ? 1 : -1) * (Number(b.amount) || 0);
-const sumBk = (list, type) => list.filter(b => b.type === type).reduce((s, b) => s + (Number(b.amount) || 0), 0);
+const sumBk = (list, type) => list.filter(b => b.type === type && bkZaehlt(b)).reduce((s, b) => s + (Number(b.amount) || 0), 0);
 // Vertragszahlungen als automatische Ausgaben (nur wenn im Monat keine echte, zugeordnete Buchung existiert)
 function contractVirtual(from, to){
   if (S.settings.autoContracts === false || from > to) return [];
@@ -1565,7 +1575,7 @@ function forecastMonthEnd(){
   const rest = contractVirtual(dshift(t, 1), end).filter(bkInPerson);
   const restSum = rest.reduce((s, b) => s + b.amount, 0);
   const first = S.bookings.map(b => b.date).sort()[0] || t; const span = Math.max(1, Math.min(90, -daysUntil(first) + 1));
-  const varOut = S.bookings.filter(b => bkInPerson(b) && b.type === 'aus' && !b.contractId && b.date >= dshift(t, -span + 1) && b.date <= t).reduce((s, b) => s + (Number(b.amount) || 0), 0);
+  const varOut = S.bookings.filter(b => bkInPerson(b) && b.type === 'aus' && bkZaehlt(b) && !b.contractId && b.date >= dshift(t, -span + 1) && b.date <= t).reduce((s, b) => s + (Number(b.amount) || 0), 0);
   const perDay = varOut / span, days = Math.max(0, daysUntil(end)), now = balanceAt(t);
   return {now, end: now - restSum - perDay * days, rest, restSum, perDay, days};
 }
@@ -1621,8 +1631,8 @@ function csvGuess(head){
   const g = {}; for (const k in CSV_GUESS) { g[k] = -1; for (const re of CSV_GUESS[k]) { const i = head.findIndex(h => re.test(h.trim())); if (i >= 0 && !Object.values(g).includes(i)) { g[k] = i; break; } } }
   return g;
 }
-async function csvImport(){
-  const file = await pickFile('.csv,.txt,text/csv'); if (!file) return;
+async function csvImport(vorgabe){
+  const file = vorgabe || await pickFile('.csv,.txt,text/csv'); if (!file) return;
   const buf = await file.arrayBuffer(); let text;
   try { text = new TextDecoder('utf-8', {fatal:true}).decode(buf); } catch (e) { text = new TextDecoder('windows-1252').decode(buf); }
   const rows = csvRows(text.replace(/^﻿/, ''));
@@ -1643,7 +1653,7 @@ async function csvImport(){
       <div class="fld"><label>Konto</label><select id="csvAcc">${optHTML(accs, '')}</select></div><div></div>
     </form>
     <div id="csvPrev" style="max-height:330px;overflow:auto;margin:0 18px"></div>
-    <div class="acts"><span class="small muted" id="csvInfo"></span><span class="sp"></span><button class="btn" data-m="cancel">Abbrechen</button><button class="btn pri" data-m="ok">Importieren</button></div></div>`;
+    <div class="acts"><span class="small muted" id="csvInfo"></span><span class="sp"></span><button class="btn" data-m="cancel">Abbrechen</button><button class="btn pri" data-m="ok">Weiter zur Prüfung</button></div></div>`;
   document.body.appendChild(bg);
   const build = () => {
     const m = {}; bg.querySelectorAll('[data-map]').forEach(s => m[s.dataset.map] = Number(s.value));
@@ -1671,8 +1681,10 @@ async function csvImport(){
   bg.addEventListener('click', e => {
     const b = e.target.closest('[data-m]'); if (e.target === bg) return closeModal(); if (!b) return;
     if (b.dataset.m === 'cancel') return closeModal();
-    const L = build().filter(x => !x.dup); L.forEach(x => { delete x.dup; S.bookings.push(x); }); save(); closeModal(); render();
-    toast(L.length + ' Buchungen importiert');
+    // 2.20: nicht sofort speichern – erst die Prüftabelle (kontoauszug.js)
+    const L = build(), accId = $('#csvAcc', bg).value, pid = $('#csvPerson', bg).value; closeModal();
+    window.auszugPruefen({quelle:'csv', datei:file.name, accountId:accId, personId:pid,
+      rows: L.map(x => ({date:x.date, betrag:x.type === 'aus' ? -x.amount : x.amount, party:x.counterparty, text:x.text, iban:'', art:'', unsicher:false}))});
   });
 }
 
@@ -1697,7 +1709,7 @@ VIEWS.finance = () => {
     let acc = 0; series = [{label:'Überschuss (kumuliert)', color:'var(--c-in)', values:per.map(p => (acc += p.ein - p.aus))}]; lineTitle = 'Überschuss (kumuliert)';
   }
   // Kategorien (Ausgaben im Monat)
-  const byCat = {}; cur.filter(b => b.type === 'aus').forEach(b => byCat[b.category || 'Sonstiges'] = (byCat[b.category || 'Sonstiges'] || 0) + (Number(b.amount) || 0));
+  const byCat = {}; cur.filter(b => b.type === 'aus' && bkZaehlt(b)).forEach(b => byCat[b.category || 'Sonstiges'] = (byCat[b.category || 'Sonstiges'] || 0) + (Number(b.amount) || 0));
   const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const wk = sumBk(bookingsIn(dshift(isCur ? t : to, -6), isCur ? t : to), 'aus'), yr = sumBk(bookingsIn(ym.slice(0, 4) + '-01-01', isCur ? t : to), 'aus');
   const tree = cats.length ? `<div class="tree">${cats.map(([k, v], i) => `<div class="tb" style="flex-grow:${v};background:${TREE_COL[i % TREE_COL.length]};color:var(--t${i % 9 + 1}f)" title="${esc(k)}: ${eur(v)}"><span class="tn">${esc(k)}</span><span class="tv">${eur(v)}</span><span class="tp">${(v / aus * 100).toFixed(1)} %</span></div>`).join('')}</div>` : '<div class="empty">Keine Ausgaben in diesem Monat</div>';
@@ -1712,7 +1724,7 @@ VIEWS.finance = () => {
   const seg = (k, v, l) => `<button class="seg ${String(UI[k]) === String(v) ? 'on' : ''}" data-act="stat" data-id="${k}:${v}">${l}</button>`;
   return `<div class="head"><div class="grow"><h1>Finanzen</h1><p class="sub" style="margin:0">Einnahmen, Ausgaben, Kontostand und Prognose – Verträge werden automatisch als Ausgabe gezählt.</p></div>
     <button class="btn" data-act="finMonth" data-id="-1">${icon('pfeil-links')}</button><input type="month" data-chg="finMonth" value="${esc(ym)}" class="btn" style="padding:6px 10px"><button class="btn" data-act="finMonth" data-id="1">${icon('pfeil-rechts')}</button>
-    <button class="btn" data-act="csvImport">${icon('csv')}Kontoauszug (CSV)</button><button class="btn pri" data-act="newBooking">${icon('plus')}Buchung</button></div>
+    <button class="btn" data-act="auszugImport" title="PDF (liest Gemini) oder CSV (bleibt auf dem Gerät) – vor dem Speichern prüfen">${icon('csv')}Kontoauszug importieren</button>${MODE === 'demo' ? `<button class="btn" data-act="auszugDemo">${icon('ki')}Beispiel-Auszug</button>` : ''}<button class="btn pri" data-act="newBooking">${icon('plus')}Buchung</button></div>
   <div class="kpis">
     <div class="kpi"><div class="l">Einnahmen ${esc(monthLabel(ym))}</div><div class="v" style="color:var(--ok)">${eur(ein)}</div><div class="l">${trendChip(ein, pein)} vs Vormonat</div></div>
     <div class="kpi"><div class="l">Ausgaben ${esc(monthLabel(ym))}</div><div class="v" style="color:var(--danger)">${eur(aus)}</div><div class="l">${trendChip(aus, paus)} vs Vormonat</div></div>
@@ -2004,9 +2016,9 @@ async function poaShare(p){
 }
 const POA_ACT = {
   poaShare: d => { const p = getPerson(d.id); if (p) poaShare(p); },
-  poaCopy: async d => { const p = getPerson(d.id); if (!p || !p.poaShare) return; try { await navigator.clipboard.writeText(p.poaShare.link); toast('Link kopiert'); } catch (e) { prompt('Link:', p.poaShare.link); } },
+  poaCopy: async d => { const p = getPerson(d.id); if (!p || !p.poaShare) return; try { await navigator.clipboard.writeText(p.poaShare.link); toast('Link kopiert'); } catch (e) { ohEingabe('Link:', p.poaShare.link); } },
   poaUnshare: async d => { const p = getPerson(d.id); if (!p || !p.poaShare) return;
-    if (!confirm('Link aufheben? Die Datei wird aus deinem Google Drive gelöscht und der Link funktioniert nicht mehr – auch nicht in bereits verschickten Briefen.')) return;
+    if (!(await ohFrage('Link aufheben? Die Datei wird aus deinem Google Drive gelöscht und der Link funktioniert nicht mehr – auch nicht in bereits verschickten Briefen.'))) return;
     const r = await window.officeHome.gDriveUnshare(p.poaShare.fileId);
     if (!r || !r.ok) return alert('Konnte nicht aufgehoben werden:\n' + ((r && r.message) || 'unbekannter Fehler'));
     delete p.poaShare; save(); render(); toast('Link aufgehoben'); }
@@ -2345,11 +2357,11 @@ function tplPickOpen(cat, mode, q){
   $('#tplpNav').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; TPLP.cat = b.dataset.k; TPLP.q = ''; qi.value = ''; draw(); });
   $('#tplpList').addEventListener('click', e => { const b = e.target.closest('.tplpi'); if (b) tplApply(b.dataset.id); });
 }
-function tplApply(id){
+async function tplApply(id){
   const t = tplById(id); if (!t) return;
   if (TPLP.mode === 'brief' && LD) {
     const cur = tplById(LD.templateId);
-    if (LD.body.trim() && LD.body !== (cur || {}).body && !confirm('Den bisherigen Text durch die Vorlage „' + t.name + '“ ersetzen?')) return;
+    if (LD.body.trim() && LD.body !== (cur || {}).body && !(await ohFrage('Den bisherigen Text durch die Vorlage „' + t.name + '“ ersetzen?'))) return;
     closeModal(); LD.templateId = t.id; LD.subject = t.subject; LD.body = t.body; render(); toast('Vorlage: ' + t.name);
   } else { closeModal(); location.hash = '#/brief/new?tpl=' + encodeURIComponent(t.id); }
 }
@@ -2403,7 +2415,7 @@ function outputPrint(html, title, asPDF, onDone){
 // Brief als E-Mail: PDF (wie „Als PDF speichern“) als Anhang + derselbe Text im E-Mail-Feld. Empfänger trägt Leon selbst ein.
 async function mailLetter(){
   if (!window.ohMailSchreiben || !window.officeHome.pdfDaten) return;
-  if (letterHasGaps(LD) && !confirm('Es gibt noch gelb markierte Stellen bzw. keinen Empfänger. Trotzdem als E-Mail vorbereiten?')) return;
+  if (letterHasGaps(LD) && !(await ohFrage('Es gibt noch gelb markierte Stellen bzw. keinen Empfänger. Trotzdem als E-Mail vorbereiten?'))) return;
   saveLetter(true);
   const L = LD, betreff = letterSubject(L);
   $('#print-root').innerHTML = letterHTML(L); printSeiten();
@@ -2416,14 +2428,14 @@ async function mailLetter(){
   const text = [L.salutation || '', applyVars(L.body, L), link ? 'Die Vollmacht finden Sie hier: ' + link : '', (L.closing || '') + (s.name ? '\n' + s.name : ''), 'Anlage: dieses Schreiben als PDF'].filter(x => x && String(x).trim()).join('\n\n');
   window.ohMailSchreiben({ subject: betreff, text, dateien: [new File([r.data], name, { type: 'application/pdf' })] });
 }
-function printLetter(asPDF){
-  if (letterHasGaps(LD) && !confirm('Es gibt noch gelb markierte Stellen bzw. keinen Empfänger. Trotzdem ' + (asPDF ? 'als PDF speichern' : 'drucken') + '?')) return;
+async function printLetter(asPDF){
+  if (letterHasGaps(LD) && !(await ohFrage('Es gibt noch gelb markierte Stellen bzw. keinen Empfänger. Trotzdem ' + (asPDF ? 'als PDF speichern' : 'drucken') + '?'))) return;
   saveLetter(true);
   const L = LD;
-  outputPrint(letterHTML(L), 'Brief ' + L.date + ' ' + applyVars(L.subject, L), asPDF, ok => {
+  outputPrint(letterHTML(L), 'Brief ' + L.date + ' ' + applyVars(L.subject, L), asPDF, async ok => {
     // Internetmarke aus dem Vorrat: nach erfolgreichem Druck / PDF als benutzt markieren
     if (!window.MK || !L.useMarke || !L.markeId) return;
-    if (ok === true || (ok === null && confirm('Wurde der Brief gedruckt? Dann die Internetmarke als benutzt markieren.'))) { MK.benutzt(L); if (parseHash().route === 'brief') render(); }
+    if (ok === true || (ok === null && (await ohFrage('Wurde der Brief gedruckt? Dann die Internetmarke als benutzt markieren.')))) { MK.benutzt(L); if (parseHash().route === 'brief') render(); }
   });
 }
 
@@ -2458,7 +2470,7 @@ function reportHTML(ym){
   const me = S.settings.me;
   // Finanzen und Kennzahlen des Monats
   const bk = bookingsIn(first, last), bEin = sumBk(bk, 'ein'), bAus = sumBk(bk, 'aus');
-  const catSum = type => { const o = {}; bk.filter(b => b.type === type).forEach(b => o[b.category || 'Sonstiges'] = (o[b.category || 'Sonstiges'] || 0) + (Number(b.amount) || 0)); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
+  const catSum = type => { const o = {}; bk.filter(b => b.type === type && bkZaehlt(b)).forEach(b => o[b.category || 'Sonstiges'] = (o[b.category || 'Sonstiges'] || 0) + (Number(b.amount) || 0)); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
   const rMonths = Array.from({length:6}, (_, i) => mshift(ym, i - 5));
   const rPer = rMonths.map(m => { const X = bookingsIn(monFirst(m), monLast(m)); return {label:MON_SHORT[Number(m.slice(5)) - 1], vals:[sumBk(X, 'ein'), sumBk(X, 'aus')]}; });
   const onTime = byPerson(S.tasks).filter(t => t.done && t.due && inM(t.doneAt)); const onOk = onTime.filter(t => t.doneAt <= t.due).length;
@@ -2666,7 +2678,7 @@ async function restore(){
   const f = await pickFile('.json,application/json'); if (!f) return;
   let data; try { data = JSON.parse(await f.text()); } catch (e) { return alert('Datei ist keine gültige Sicherung.'); }
   if (data.app !== 'OfficeHome' || !data.state) return alert('Datei ist keine Home-Office-Sicherung.');
-  if (!confirm('Achtung: Alle aktuellen Daten werden durch die Sicherung vom ' + fmtDate((data.exported || '').slice(0, 10)) + ' ersetzt. Fortfahren?')) return;
+  if (!(await ohFrage('Achtung: Alle aktuellen Daten werden durch die Sicherung vom ' + fmtDate((data.exported || '').slice(0, 10)) + ' ersetzt. Fortfahren?'))) return;
   if (DB.db) await DB.clear('files');
   for (const [id, x] of Object.entries(data.files || {})) await filePut(id, {name:x.name, type:x.type, blob: await dataURLtoBlob(x.data)});
   if (data.vault && DB.db) await DB.put('kv', 'vault', data.vault); vaultLock(true); VT.blob = null; VT._loaded = false;
@@ -2674,8 +2686,8 @@ async function restore(){
 }
 async function wipe(){
   if (MODE === 'demo') return ACT.demoReset();
-  if (!confirm('Wirklich ALLE Daten löschen? Das kann nicht rückgängig gemacht werden.')) return;
-  if (prompt('Zur Bestätigung bitte LÖSCHEN eingeben:') !== 'LÖSCHEN') return;
+  if (!(await ohFrage('Wirklich ALLE Daten löschen? Das kann nicht rückgängig gemacht werden.'))) return;
+  if ((await ohEingabe('Zur Bestätigung bitte LÖSCHEN eingeben:')) !== 'LÖSCHEN') return;
   if (DB.db) { await DB.clear('files'); await DB.del('kv', 'vault'); } vaultLock(true); VT.blob = null; VT._loaded = false; S = defaultState(); save(); location.hash = '#/dashboard'; render();
 }
 function exportICS(){
@@ -2724,7 +2736,7 @@ const ACT = {
   setMode: d => setMode(d.id),
   sysPruefen: () => { if (window.ohSystem) window.ohSystem.zeigen(true); },
   lizHin: () => { UI.setTab = 'allgemein'; location.hash = '#/settings?tab=allgemein'; setTimeout(() => { const k = $('#lizCard'); if (k) k.scrollIntoView({block:'center'}); }, 150); },
-  lizKopie: async () => { try { await navigator.clipboard.writeText(LIZ.geraet || ''); toast(TL('Geräte-ID kopiert', 'رقم الجهاز انسخ')); } catch (e) { prompt(TL('Geräte-ID:', 'رقم الجهاز:'), LIZ.geraet || ''); } },
+  lizKopie: async () => { try { await navigator.clipboard.writeText(LIZ.geraet || ''); toast(TL('Geräte-ID kopiert', 'رقم الجهاز انسخ')); } catch (e) { ohEingabe(TL('Geräte-ID:', 'رقم الجهاز:'), LIZ.geraet || ''); } },
   lizSetzen: async () => {
     const k = ($('#lizKey') || {}).value || '', msg = $('#lizMsg');
     if (!k.trim()) { if (msg) msg.textContent = lizFehler('Bitte den Aktivierungsschlüssel einfügen.'); return; }
@@ -2741,8 +2753,8 @@ const ACT = {
   setLang: d => { if ((window.OH_LANG || 'de') !== d.id && window.ohSetLang) window.ohSetLang(d.id); },
   suTour: () => { const su = S.settings.setup || (S.settings.setup = {fertig:true}); su.fertig = true; save(); window.ohRundgang && window.ohRundgang(); },
   suHilfe: () => { const su = S.settings.setup || (S.settings.setup = {fertig:true}); su.hilfe = {}; su.hilfeAus = false; save(); toast('Hilfe-Karten erscheinen wieder beim ersten Öffnen jeder Seite'); },
-  suNeu: () => { if (confirm('Einrichtungs-Assistent erneut öffnen? Vorhandene Daten bleiben erhalten.')) window.ohEinrichtung && window.ohEinrichtung.neuStarten(); },
-  demoReset: async () => { if (!confirm('Alle Demo-Daten durch einen frischen Beispiel-Datenbestand ersetzen? Deine echten Daten (Live) bleiben unberührt.')) return; S = buildDemoState(); await flushSave(); location.hash = '#/dashboard'; render(); toast('Demo-Daten neu erzeugt'); },
+  suNeu: async () => { if ((await ohFrage('Einrichtungs-Assistent erneut öffnen? Vorhandene Daten bleiben erhalten.'))) window.ohEinrichtung && window.ohEinrichtung.neuStarten(); },
+  demoReset: async () => { if (!(await ohFrage('Alle Demo-Daten durch einen frischen Beispiel-Datenbestand ersetzen? Deine echten Daten (Live) bleiben unberührt.'))) return; S = buildDemoState(); await flushSave(); location.hash = '#/dashboard'; render(); toast('Demo-Daten neu erzeugt'); },
   briefWide: () => { UI.briefWide = !UI.briefWide; const b = $('.brief'); if (b) b.classList.toggle('wide', UI.briefWide); const btn = $('[data-act=briefWide]'); if (btn) btn.textContent = UI.briefWide ? 'Formular zeigen' : 'Große Vorschau'; if (AFTER.brief.upd) AFTER.brief.upd(); },
   stat: d => { const [k, v] = d.id.split(':'); UI[k] = /Year$/.test(k) ? Number(v) : v; render(); },
   newBooking: () => editBooking(null), editBooking: d => editBooking(S.bookings.find(b => b.id === d.id)), csvImport: () => csvImport(),
@@ -2750,10 +2762,10 @@ const ACT = {
   toggleAutoContracts: () => { S.settings.autoContracts = S.settings.autoContracts === false; save(); render(); },
   insPh: d => { const ta = $('#briefBody'); const ins = '{' + d.id + '}'; const s = ta.selectionStart, e = ta.selectionEnd; ta.value = ta.value.slice(0, s) + ins + ta.value.slice(e); ta.selectionStart = ta.selectionEnd = s + ins.length; ta.focus(); ta.dispatchEvent(new Event('input')); },
   saveLetter: () => saveLetter(false), printLetter: () => printLetter(false), pdfLetter: () => printLetter(true), mailLetter: () => mailLetter(),
-  saveTpl: () => { const n = prompt('Name der Vorlage:', LD.subject ? LD.subject.slice(0, 50) : ''); if (!n) return; const t = {id:'c_' + uid(), name:n, subject:LD.subject, body:LD.body, custom:true}; S.templates.push(t); LD.templateId = t.id; save(); toast('Vorlage gespeichert'); render(); },
-  delTpl: d => { if (confirm('Vorlage löschen?')) { remove('templates', d.id); render(); } },
+  saveTpl: async () => { const n = (await ohEingabe('Name der Vorlage:', LD.subject ? LD.subject.slice(0, 50) : '')); if (!n) return; const t = {id:'c_' + uid(), name:n, subject:LD.subject, body:LD.body, custom:true}; S.templates.push(t); LD.templateId = t.id; save(); toast('Vorlage gespeichert'); render(); },
+  delTpl: async d => { if ((await ohFrage('Vorlage löschen?'))) { remove('templates', d.id); render(); } },
   dupLetter: d => { const l = clone(S.letters.find(x => x.id === d.id)); l.id = uid(); l.date = today(); if (l.markeId) { l.markeId = ''; l.markeImg = ''; } /* Kopie nie mit derselben Internetmarke */ l.updated = new Date().toISOString(); S.letters.push(l); save(); location.hash = '#/brief/' + l.id; },
-  delLetter: d => { if (confirm('Brief löschen?')) { (S.marken || []).forEach(m => { if (m.reserved === d.id && !m.used) m.reserved = ''; }); remove('letters', d.id); render(); } },
+  delLetter: async d => { if ((await ohFrage('Brief löschen?'))) { (S.marken || []).forEach(m => { if (m.reserved === d.id && !m.used) m.reserved = ''; }); remove('letters', d.id); render(); } },
   markeUpload: async () => { const f = await pickFile('image/*'); if (!f) return; if (window.MK && LD.markeId) await MK.setzen(LD, null); LD.markeImg = await imageToDataURL(f, 700); LD.markeId = ''; render(); },
   markeDel: async () => { if (window.MK && LD.markeId) await MK.setzen(LD, null); LD.markeImg = ''; LD.markeId = ''; render(); },
   mkNaechste: async () => { if (await MK.naechste(LD)) render(); },
@@ -2909,7 +2921,7 @@ async function memSearch(){
 function memRecord({title, kind, to, ref, body, personId, caseId, caseTitle, date, remindText}){
   const m = memCfg(); const p = getPerson(personId);
   const own = p ? memWsFor(personId) : '';
-  if (p && !own) { if (confirm(`Für ${p.role} ist noch kein Ordner im Gedächtnis gewählt. Jetzt wählen?`)) ACT.memPickDir({id:p.id}); return; }
+  if (p && !own) { ohFrage(`Für ${p.role} ist noch kein Ordner im Gedächtnis gewählt. Jetzt wählen?`).then(j => { if (j) ACT.memPickDir({id:p.id}); }); return; }
   const fields = [
     p ? {k:'ws', l:'Ordner im Gedächtnis (nur ' + p.role + ')', t:'select', o:[{v:own, l:memDirLabel(own)}]} : {k:'ws', l:'Arbeitsbereich im Gedächtnis', t:'select', o:memWsOpts()},
     {k:'kind', l:'Art', t:'select', o:MEM_KINDS},
@@ -2943,7 +2955,7 @@ function letterPlain(L){
 }
 Object.assign(ACT, {
   memPick: async () => { const r = await window.officeHome.memPickRoot(); if (!r) return; memCfg().root = r; save(); await memLoadStatus(); memCardUpdate(); if (MEM.status && MEM.status.ok) toast('Gedächtnis verbunden'); },
-  memOff: () => { if (!confirm('Verbindung zum Gedächtnis trennen? Es wird nichts gelöscht.')) return; memCfg().root = ''; MEM.status = null; save(); render(); },
+  memOff: async () => { if (!(await ohFrage('Verbindung zum Gedächtnis trennen? Es wird nichts gelöscht.'))) return; memCfg().root = ''; MEM.status = null; save(); render(); },
   memSearch: () => memSearch(),
   memPickDir: async d => {
     const p = getPerson(d.id); if (!p || !memCfg().root) return;
@@ -2951,7 +2963,7 @@ Object.assign(ACT, {
     if (!r || r.cancel) return; if (!r.ok) return alert(r.message || 'Ordner konnte nicht gewählt werden.');
     const inside = (a, b) => a === b || a.startsWith(b + '/');
     const other = S.persons.find(o => o.id !== p.id && memCfg().map[o.id] && (inside(r.rel, memCfg().map[o.id]) || inside(memCfg().map[o.id], r.rel)));
-    if (other && !confirm(`Dieser Ordner überschneidet sich mit dem Ordner von ${other.role}. Dann könnten Daten gemischt werden. Trotzdem übernehmen?`)) return;
+    if (other && !(await ohFrage(`Dieser Ordner überschneidet sich mit dem Ordner von ${other.role}. Dann könnten Daten gemischt werden. Trotzdem übernehmen?`))) return;
     memCfg().map[p.id] = r.rel; save(); toast(p.role + ': ' + memDirLabel(r.rel)); memCardUpdate(); if (parseHash().route !== 'settings') render();
   },
   memClearDir: d => { const p = getPerson(d.id); if (!p) return; delete memCfg().map[p.id]; save(); memCardUpdate(); toast('Ordner entfernt – Gedächtnis für ' + p.role + ' aus'); },
@@ -3295,7 +3307,7 @@ const MCP_TOOLS = {
   finanzen: a => {
     const ym = /^\d{4}-\d{2}$/.test(a.monat || '') ? a.monat : today().slice(0, 7);
     const bk = mcpFilter(bookingsIn(monFirst(ym), monLast(ym), true), a.person);
-    const cat = type => { const o = {}; bk.filter(b => b.type === type).forEach(b => o[b.category || 'Sonstiges'] = (o[b.category || 'Sonstiges'] || 0) + Number(b.amount || 0)); return Object.entries(o).sort((x, y) => y[1] - x[1]).map(([k, v]) => `- ${k}: ${eur(v)}`).join('\n') || '- keine'; };
+    const cat = type => { const o = {}; bk.filter(b => b.type === type && bkZaehlt(b)).forEach(b => o[b.category || 'Sonstiges'] = (o[b.category || 'Sonstiges'] || 0) + Number(b.amount || 0)); return Object.entries(o).sort((x, y) => y[1] - x[1]).map(([k, v]) => `- ${k}: ${eur(v)}`).join('\n') || '- keine'; };
     const per = S.persons.map(p => { const X = bk.filter(b => b.personId === p.id); return `- ${p.role}: +${eur(sumBk(X, 'ein'))} / −${eur(sumBk(X, 'aus'))}`; }).join('\n');
     let fc = ''; if (ym === today().slice(0, 7) && !a.person && S.assets.some(x => x.type === 'Bankkonto')) { const f = forecastMonthEnd(); fc = `\nKontostand heute ${eur(f.now)} · Prognose Monatsende ${eur(f.end)} (noch ${eur(f.restSum)} Fixkosten, Ø ${eur(f.perDay)} Alltag/Tag)`; }
     return `${monthLabel(ym)}: Einnahmen ${eur(sumBk(bk, 'ein'))}, Ausgaben ${eur(sumBk(bk, 'aus'))}, Saldo ${eur(sumBk(bk, 'ein') - sumBk(bk, 'aus'))}${fc}\n\nEinnahmen nach Kategorie:\n${cat('ein')}\n\nAusgaben nach Kategorie:\n${cat('aus')}\n\nNach Person:\n${per}\n\n(Verträge zählen automatisch als Ausgabe, wenn keine Bankbuchung dazu vorliegt.)`;
@@ -3495,7 +3507,7 @@ function vEditEntry(e){
     onSave: async v => { if (!VT.key) { alert('Der Tresor wurde inzwischen gesperrt. Bitte neu entsperren.'); return; }
       if (e) Object.assign(e, v, {updated:today()}); else VT.data.entries.push(Object.assign({id:uid(), created:today()}, v));
       await vaultPersist(); render(); toast('Im Tresor gespeichert'); },
-    onDelete: e ? async () => { if (!confirm('Diesen Eintrag endgültig löschen?')) return false; VT.data.entries = VT.data.entries.filter(x => x.id !== e.id); await vaultPersist(); render(); } : null});
+    onDelete: e ? async () => { if (!(await ohFrage('Diesen Eintrag endgültig löschen?'))) return false; VT.data.entries = VT.data.entries.filter(x => x.id !== e.id); await vaultPersist(); render(); } : null});
   // Passwortfelder im Formular mit „anzeigen“-Schalter
   $$('#mform input[type=password]').forEach(i => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost sm'; b.textContent = 'anzeigen'; b.style.marginTop = '4px';
     b.onclick = () => { i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'anzeigen' : 'verbergen'; }; i.after(b); });
@@ -3504,7 +3516,7 @@ Object.assign(ACT, {
   vCreate: async () => { const a = $('#vPw1').value, b = $('#vPw2').value, err = $('#vErr');
     if (a.length < 10) return err.textContent = 'Mindestens 10 Zeichen.'; if (a !== b) return err.textContent = 'Die Passwörter stimmen nicht überein.';
     err.textContent = 'Wird angelegt …'; await vaultCreate(a); VT._secret = {v:a, viaRec:false}; render(); },
-  vRecDone: () => { if (!confirm('Hast du den Wiederherstellungsschlüssel wirklich notiert? Er wird danach nicht mehr angezeigt.')) return; VT.recShown = ''; render(); },
+  vRecDone: async () => { if (!(await ohFrage('Hast du den Wiederherstellungsschlüssel wirklich notiert? Er wird danach nicht mehr angezeigt.'))) return; VT.recShown = ''; render(); },
   vPrintRec: () => outputPrint(`<div style="font-family:Arial;padding:25mm"><h1 style="font-size:16pt">Home Office – Tresor: Wiederherstellungsschlüssel</h1><p>Erstellt am ${fmtDate(today())}. Sicher aufbewahren. Mit diesem Schlüssel lässt sich der Tresor öffnen, wenn das Hauptpasswort vergessen wurde.</p><p style="font:20pt monospace;letter-spacing:2px;border:1px solid #000;padding:6mm;text-align:center">${esc(VT.recShown)}</p></div>`, 'Tresor-Wiederherstellungsschluessel', false),
   vUnlock: async () => { const i = $('#vPw'), err = $('#vErr'); if (!i || !i.value) return; if (VT.until > Date.now()) return;
     err.textContent = 'Wird geprüft …'; const v = i.value;
@@ -3750,8 +3762,8 @@ Object.assign(ACT, {
   scanCrop: d => { const [b, pg] = scanPg(d.id); if (pg) scanCropEditor(b, pg); },
   scanRot: d => { const [, pg] = scanPg(d.id); if (pg) { pg.rot = ((pg.rot || 0) + 90) % 360; save(); render(); } },
   scanMove: d => { const [bid, pid, dir] = d.id.split(':'); const b = getScan(bid); const i = b.pages.findIndex(p => p.id === pid), j = i + Number(dir); if (j < 0 || j >= b.pages.length) return; [b.pages[i], b.pages[j]] = [b.pages[j], b.pages[i]]; save(); render(); },
-  scanDelPage: async d => { const [b, pg] = scanPg(d.id); if (!pg || !confirm('Diese Seite löschen?')) return; await fileDel(pg.fileId); b.pages = b.pages.filter(p => p.id !== pg.id); save(); render(); },
-  scanDel: async d => { const b = getScan(d.id); if (b && confirm('„' + b.title + '“ mit allen Seiten löschen?')) await scanDelete(b); },
+  scanDelPage: async d => { const [b, pg] = scanPg(d.id); if (!pg || !(await ohFrage('Diese Seite löschen?'))) return; await fileDel(pg.fileId); b.pages = b.pages.filter(p => p.id !== pg.id); save(); render(); },
+  scanDel: async d => { const b = getScan(d.id); if (b && (await ohFrage('„' + b.title + '“ mit allen Seiten löschen?'))) await scanDelete(b); },
   scanView: async d => { const b = getScan(d.id); toast('PDF wird erstellt …'); try { const pdf = await scanPdf(b); await window.officeHome.openFile(b.title + '.pdf', await pdf.arrayBuffer()); } catch (e) { alert('PDF fehlgeschlagen: ' + e.message); } },
   scanFile: async d => { const b = getScan(d.id); toast('PDF wird erstellt …');
     try { const pdf = await scanPdf(b); const file = new File([pdf], b.title.replace(/[\\/:*?"<>|]/g, '') + '.pdf', {type:'application/pdf'});
@@ -3997,7 +4009,7 @@ async function kiDoc(d, manual){
   if (!d) return;
   if (!DESKTOP) return manual && alert('Die KI gibt es nur im installierten Programm.');
   if (MODE === 'demo') return manual && alert('Im Demo-Modus wird nichts an die KI geschickt – das sind nur Beispieldaten.');
-  if (!kiReady()) { if (manual && confirm('Es ist noch kein Gemini-Schlüssel eingetragen. Jetzt zu den Einstellungen?')) location.hash = '#/settings'; return; }
+  if (!kiReady()) { if (manual && (await ohFrage('Es ist noch kein Gemini-Schlüssel eingetragen. Jetzt zu den Einstellungen?'))) location.hash = '#/settings'; return; }
   const f = d.fileId && await fileGet(d.fileId); if (!f) return manual && toast('Keine Datei hinterlegt');
   const mime = f.type || (f.blob && f.blob.type) || '';
   if (!/^(application\/pdf|image\/(jpeg|png|webp|heic|heif))$/.test(mime)) return manual && toast('Nur PDF und Bilder können gelesen werden.');
@@ -4165,7 +4177,7 @@ Object.assign(ACT, {
   kiAuto: () => { calCfg().ki = !(calCfg().ki !== false); save(); setTimeout(calCardUpd, 0); toast(calCfg().ki ? 'Neue Dokumente werden automatisch gelesen' : 'Automatisches Lesen aus'); },
   kiSave: async () => { const key = $('#kiKey').value.trim(), model = $('#kiModel').value.trim();
     const r = await window.officeHome.kiSetKey(key || null, model); if (!r.ok) return alert(r.message); await kiRefresh(); calCardUpd(); toast('Gespeichert'); },
-  kiDel: async () => { if (!confirm('Gemini-Schlüssel löschen?')) return; await window.officeHome.kiSetKey('', null); await kiRefresh(); calCardUpd(); },
+  kiDel: async () => { if (!(await ohFrage('Gemini-Schlüssel löschen?'))) return; await window.officeHome.kiSetKey('', null); await kiRefresh(); calCardUpd(); },
   gSaveClient: async () => { const id = $('#gId').value.trim(), sec = $('#gSecret').value.trim(); if (!id || !sec) return alert('Bitte Client-ID und Clientschlüssel eintragen.');
     const r = await window.officeHome.gSetClient(id, sec); if (!r.ok) return alert(r.message); await gRefreshStatus(); calCardUpd(); toast('Zugang gespeichert'); },
   gConnect: async () => { toast('Google-Anmeldung öffnet sich im Browser …'); const r = await window.officeHome.gConnect(); await gRefreshStatus();
@@ -4173,10 +4185,10 @@ Object.assign(ACT, {
     GS.kal = null; toast('Google Kalender verbunden');
     if (await gKalAuto()) return; // hat schon verschoben und abgeglichen
     (S.events || []).forEach(e => { if (e.source !== 'google') e.gDirty = true; }); save(); calCardUpd(); gSync(true); },
-  gKalWahl: (d, el) => { const v = el.value, k = (GS.kal || []).find(x => (x.primary ? 'primary' : x.id) === v);
-    if (!confirm('Home Office ab jetzt mit dem Kalender „' + (k ? k.name : v) + '“ abgleichen?\n\nDie Termine aus Home Office werden dorthin verschoben.')) { calCardUpd(); return; }
+  gKalWahl: async (d, el) => { const v = el.value, k = (GS.kal || []).find(x => (x.primary ? 'primary' : x.id) === v);
+    if (!(await ohFrage('Home Office ab jetzt mit dem Kalender „' + (k ? k.name : v) + '“ abgleichen?\n\nDie Termine aus Home Office werden dorthin verschoben.'))) { calCardUpd(); return; }
     gKalWechsel(v, k && !k.primary ? k.name : ''); },
-  gDisconnect: async () => { if (!confirm('Verbindung zu Google Kalender trennen? Die Termine bleiben in beiden Kalendern erhalten.')) return; await window.officeHome.gDisconnect(); GS.kal = null; await gRefreshStatus(); calCardUpd(); },
+  gDisconnect: async () => { if (!(await ohFrage('Verbindung zu Google Kalender trennen? Die Termine bleiben in beiden Kalendern erhalten.'))) return; await window.officeHome.gDisconnect(); GS.kal = null; await gRefreshStatus(); calCardUpd(); },
   gSyncNow: () => gSync(true),
   bgSet: async (d, el) => { if (!window.officeHome.bgSet) return; const v = {}; v[d.id] = !(BG ? BG[d.id] : true); if (d.id === 'tray' && !v.tray) v.autostart = false;
     BG = await window.officeHome.bgSet(v); await window.officeHome.trayEnsure(); calCardUpd(); toast('Gespeichert'); }
@@ -4385,5 +4397,6 @@ function initBuero(){
 <script src="command.js"></script>
 <script src="einrichtung.js"></script>
 <script src="system.js"></script>
+<script src="kontoauszug.js"></script>
 </body>
 </html>

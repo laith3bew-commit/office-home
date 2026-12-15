@@ -159,7 +159,7 @@
   window.ohMailSchreiben = async vor => {
     if (!DESKTOP) return;
     await konten();
-    if (!(MU.konten || []).length) { if (confirm('Es ist noch kein E-Mail-Konto verbunden. Jetzt im Bereich „E-Mail“ verbinden?')) location.hash = '#/mail'; return; }
+    if (!(MU.konten || []).length) { if ((await ohFrage('Es ist noch kein E-Mail-Konto verbunden. Jetzt im Bereich „E-Mail“ verbinden?'))) location.hash = '#/mail'; return; }
     schreiben(vor || {});
   };
 
@@ -234,6 +234,6 @@
       MU.gesendet = null; toast('Postfach verbunden'); MU.konten = null; await konten(); if (typeof closeModal === 'function') closeModal(); render();
       if (window.EG) window.EG.mailsAbrufen(false).then(() => render());
     },
-    mKontoWeg: async d => { if (!confirm('Konto entfernen? Die bereits abgerufenen E-Mails bleiben im Programm.')) return; await window.officeHome.mailKontoLoeschen(d.id); MU.konten = null; await konten(); if (typeof closeModal === 'function') closeModal(); render(); }
+    mKontoWeg: async d => { if (!(await ohFrage('Konto entfernen? Die bereits abgerufenen E-Mails bleiben im Programm.'))) return; await window.officeHome.mailKontoLoeschen(d.id); MU.konten = null; await konten(); if (typeof closeModal === 'function') closeModal(); render(); }
   });
 })();

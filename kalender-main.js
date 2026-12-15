@@ -155,6 +155,22 @@ Antworte NUR mit JSON:
     } catch (err) { return { ok: false, message: errText(err) }; }
   });
 
+  // Kontoauszug (PDF) → Buchungen. Nur Lesen, nichts wird eingetragen – die Oberfläche zeigt eine Prüftabelle.
+  const PROMPT_AUSZUG = () => `Lies diesen deutschen Kontoauszug (eine oder mehrere Seiten) vollständig und genau.
+Gib JEDE Buchung zurück – keine auslassen, keine zusammenfassen, keine erfinden. Beträge exakt wie gedruckt.
+Antworte NUR mit JSON:
+{"bank": "Name der Bank", "inhaber": "Kontoinhaber", "iban": "IBAN des Kontos ohne Leerzeichen", "zeitraum_von": "JJJJ-MM-TT", "zeitraum_bis": "JJJJ-MM-TT",
+ "saldo_alt": Zahl (alter Kontostand, Soll negativ) oder null, "saldo_neu": Zahl (neuer Kontostand, Soll negativ) oder null,
+ "buchungen": [{"datum": "JJJJ-MM-TT (Buchungstag)", "betrag": Zahl (Ausgang negativ, Eingang positiv), "gegenpartei": "Empfänger bzw. Auftraggeber", "iban_gegen": "IBAN der Gegenseite, falls angegeben, sonst leer", "zweck": "Verwendungszweck bzw. Buchungstext, eine Zeile", "art": "z. B. Lastschrift, Überweisung, Kartenzahlung, Gutschrift, Dauerauftrag", "sicher": true oder false (false, wenn schlecht lesbar oder unsicher)}]}
+Zahlen mit Punkt als Dezimaltrenner, ohne Tausenderpunkte und ohne Währung.`;
+  ipcMain.handle('oh:kiKontoauszug', async (e, doc) => {
+    try {
+      const teile = teileAus(doc);
+      if (!teile.length) return { ok: false, message: 'Nichts zum Lesen.' };
+      return await geminiJSON(teile, PROMPT_AUSZUG(), 0);
+    } catch (err) { return { ok: false, message: errText(err) }; }
+  });
+
   // ---------- Google Kalender (OAuth für Desktop-Apps, Loopback + PKCE) ----------
   // drive.file: nur Dateien, die Home Office selbst anlegt (Vollmacht-Freigabe)
   // calendarlist.readonly: nur die Liste der Kalender lesen, damit der Kalender „Home Office“ gewählt werden kann
