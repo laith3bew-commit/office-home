@@ -10,6 +10,7 @@ $exe = "OfficeHome-Setup-$version.exe"
 npx electron-builder --win nsis --publish never
 # Android-App mit derselben Version (die App findet das Update über die GitHub-Releases)
 & .\mobil\bauen.ps1
+Set-Location $PSScriptRoot
 if (-not (Test-Path "dist\HomeOffice-Android-$version.apk")) { throw "Android-App wurde nicht gebaut." }
 if (-not (Test-Path "dist\$exe")) { throw "dist\$exe wurde nicht gebaut." }
 
