@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('officeHome', {
   // Programm-Update (GitHub Releases)
   updateCheck: () => ipcRenderer.invoke('oh:updateCheck'),
   updateDownload: () => ipcRenderer.invoke('oh:updateDownload'),
+  updateAbbrechen: () => ipcRenderer.invoke('oh:updateAbbrechen'),
   updateInstall: () => ipcRenderer.invoke('oh:updateInstall'),
   onUpdate: (cb) => ipcRenderer.on('oh:update', (e, data) => cb(data)),
   // Gedächtnis (Memory-Engine)

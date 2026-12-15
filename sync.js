@@ -415,7 +415,7 @@
     async syncSchalter(d) {
       const an = d.id === '1'; let r = await OH.syncEin(an);
       if (!r.ok && r.fremd) {
-        if (!(await ohFrage(T('Auf Google Drive liegen schon Home-Office-Daten mit einem anderen Schlüssel (z. B. von einer früheren Installation). Diese alten Daten löschen und neu beginnen?', 'على Google Drive في بيانات Home Office بمفتاح تاني (مثلاً من تثبيت قديم). بدك تمسح هالبيانات القديمة وتبلّش من جديد؟', 'Google Drive already holds Home Office data with a different key (e.g. from an earlier installation). Delete this old data and start over?'), { gefahr: true, ja: T('Löschen und neu beginnen', 'امسح وبلّش من جديد', 'Delete and start over') }))) return;
+        if (!(await ohFrage(T('Auf Google Drive liegen schon Home-Office-Daten mit einem anderen Schlüssel (z. B. von einer früheren Installation). Diese alten Daten löschen und neu beginnen?', 'على Google Drive في بيانات Home Office بمفتاح تاني (مثلاً من تثبيت قديم). بدك تمسح هالبيانات القديمة وتبلّش من جديد؟', 'Google Drive already holds Home Office data with a different key (e.g. from an earlier installation). Delete this old data and start over?'), { gefahr: true, bestaetigen: 'halten', ja: 'Löschen' }))) return;
         r = await OH.syncNeuBeginnen(); if (r.ok) { SY.lok.basis = null; SY.lok.version = ''; lokSpeichern(); }
       }
       if (!r.ok) return ohHinweis(r.message);
@@ -424,7 +424,7 @@
     syncJetzt: () => synchronisieren(true),
     async syncAbmelden(d) {
       const x = (SY.geraete || []).find(g => g.id === d.id); if (!x) return;
-      if (!(await ohFrage(T(`„${x.name}“ abmelden? Beim nächsten Abgleich werden die Daten auf dem Gerät gelöscht.`, `بدك تفصل „${x.name}“؟ بالتزامن الجاي بتنمسح البيانات عالجهاز.`, `Remove “${x.name}”? Its data is deleted on the device at its next sync.`), { gefahr: true, ja: T('Abmelden', 'فصل', 'Remove') }))) return;
+      if (!(await ohFrage(T(`„${x.name}“ abmelden? Beim nächsten Abgleich werden die Daten auf dem Gerät gelöscht.`, `بدك تفصل „${x.name}“؟ بالتزامن الجاي بتنمسح البيانات عالجهاز.`, `Remove “${x.name}”? Its data is deleted on the device at its next sync.`), { gefahr: true, bestaetigen: 'wischen', ja: 'Abmelden' }))) return;
       const r = await OH.syncGeraetAbmelden(d.id); if (!r.ok) return ohHinweis(r.message);
       if (SY.lok) { delete (SY.lok.geraeteSeq || {})[d.id]; delete (SY.lok.fuerHash || {})[d.id]; lokSpeichern(); } geraeteLaden();
     },
@@ -436,7 +436,7 @@
     syncKoppeln: () => koppeln(''),
     async syncEntkoppeln() {
       if (!window.ohMobil) return;
-      if (!(await ohFrage(T('Dieses Gerät entkoppeln? Die Kopie deiner Daten auf diesem Gerät wird gelöscht – am Computer bleibt alles erhalten.', 'بدك تفصل هالجهاز؟ نسخة بياناتك على هالجهاز رح تنمسح – عالكمبيوتر كل شي بيضل.', 'Unpair this device? The copy of your data on this device will be deleted – everything stays on the computer.'), { gefahr: true, ja: T('Entkoppeln', 'فصل', 'Unpair') }))) return;
+      if (!(await ohFrage(T('Dieses Gerät entkoppeln? Die Kopie deiner Daten auf diesem Gerät wird gelöscht – am Computer bleibt alles erhalten.', 'بدك تفصل هالجهاز؟ نسخة بياناتك على هالجهاز رح تنمسح – عالكمبيوتر كل شي بيضل.', 'Unpair this device? The copy of your data on this device will be deleted – everything stays on the computer.'), { gefahr: true, bestaetigen: 'wischen', ja: 'Entkoppeln' }))) return;
       window.ohMobil.entkoppeln(false);
     },
     syncKonfliktZurueck(d) {

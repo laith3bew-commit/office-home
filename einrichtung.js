@@ -63,17 +63,22 @@
       const wahl = [...bg.querySelectorAll('input[data-oi]')].filter(x => x.checked).map(x => liste[Number(x.dataset.oi)]);
       if (!wahl.length) return alert(T('Bitte zuerst Dateien auswählen.', 'اختار ملفات أول.'));
       const mitKi = !!(bg.querySelector('#oiKi') && bg.querySelector('#oiKi').checked);
-      b.disabled = true; let n = 0;
+      b.disabled = true; let n = 0, i = 0;
+      const h = window.ohLade && !OH.mobil ? window.ohLade.start(T('Dateien werden übernommen …', 'عم تنستورد الملفات …', 'Importing files …')) : null; // Glas-Schleier mit Welle (lade.js)
       for (const f of wahl) {
+        if (h) h.prozent(i++ / wahl.length);
         b.textContent = T('Übernehme ', 'عم استورد ') + (n + 1) + ' / ' + wahl.length + ' …';
-        const x = await OH.ordnerLesen(p.ordner, f.rel); if (!x || !x.ok) continue;
         const type = typVon(f.name), fileId = uid();
-        await filePut(fileId, { blob: new Blob([x.data], { type }), name: f.name, type });
+        try { // eine kaputte Datei hält den Import nicht auf (und der Schleier bleibt nie hängen)
+          const x = await OH.ordnerLesen(p.ordner, f.rel); if (!x || !x.ok) continue;
+          await filePut(fileId, { blob: new Blob([x.data], { type }), name: f.name, type });
+        } catch (err) { continue; }
         const d = { id: uid(), added: today(), title: f.name.replace(/\.[^.]+$/, ''), date: f.mtime.slice(0, 10), category: 'Sonstiges', personId: p.id, sender: '', caseId: '', notes: '',
           tags: T('Ordner', 'Ordner'), fileId, fileName: f.name, fileType: type, fileSize: f.size, ordnerRel: f.rel };
         S.documents.push(d); n++;
         if (mitKi && /^(application\/pdf|image\/)/.test(type) && typeof kiAutoDoc === 'function') { try { kiAutoDoc(d); } catch (err) {} }
       }
+      if (h) h.ende();
       save(); bg.remove(); toast(n + T(' Dokument(e) übernommen', ' مستند انضاف')); if (typeof render === 'function') render(); if (fertig) fertig(n);
     });
   }

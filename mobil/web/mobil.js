@@ -124,14 +124,17 @@
       <section class="setsec on mob-set" data-sec="sync"><h2>Synchronisation & Geräte</h2>
       <p class="sub small muted">${T('Alle Einstellungen, Daten und Dokumente kommen von deinem Computer. Ändern kannst du sie dort.', 'كل الإعدادات والبيانات والمستندات بتجي من الكمبيوتر تبعك، وبتعدّلها من هناك.', 'All settings, data and documents come from your computer. Change them there.')}</p>
       ${window.ohSync ? window.ohSync.html() : ''}
-      <div class="card" id="mobUpd">${updHTML()}</div></section>`;
+      <div class="card" id="mobUpd" data-s="${updSchluessel()}">${updHTML()}</div></section>`;
     AFTER.settings = () => { if (!UPD.geprueft) updPruefen(); };
     if (/^#\/settings/.test(location.hash)) try { render(); } catch (e) {}
   }
 
-  /* ---------- App-Update (Leon: App erkennt neue Version und bietet Herunterladen + Installieren an) ---------- */
+  /* ---------- App-Update (Leon: App erkennt neue Version und bietet Herunterladen + Installieren an) ----------
+     2.23: Download-Ring (window.ohRing aus lade.js, nach „Download Ring“ aus UI Moments): Ring füllt sich → ✓ →
+     Antippen öffnet die Android-Installation; Antippen während des Ladens bricht ab (Plugin: laden/abbrechen/oeffnen). */
   const REPO = 'laith3bew-commit/office-home';
-  const UPD = { geprueft: false, laeuft: false, neu: null, fehler: '', prozent: -1, laden: false, erlaubnis: true };
+  const UPD = { geprueft: false, laeuft: false, neu: null, fehler: '', prozent: 0, laden: false, fertig: false, erlaubnis: true, lauf: null };
+  let updGen = 0;
   const vz = v => String(v || '').replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
   const neuer = (a, b) => { const x = vz(a), y = vz(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
   const plugin = () => window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdate;
@@ -143,15 +146,39 @@
     else if (UPD.neu) {
       z += `<p><b>${T('Neue Version verfügbar', 'في نسخة جديدة', 'New version available')}: ${UPD.neu.version}</b> <span class="small muted">(${Math.round(UPD.neu.groesse / 1048576 * 10) / 10} MB)</span></p>`;
       if (!UPD.erlaubnis) z += `<p class="small">${T('Android muss einmal erlauben, dass Home Office Updates installiert.', 'لازم تسمح لـ Home Office مرة وحدة إنو يثبّت تحديثات.', 'Android must allow Home Office to install updates once.')}</p><button class="btn" data-mu="erlaubnis">${T('Erlaubnis geben', 'اعطي الإذن', 'Grant permission')}</button> `;
-      z += UPD.laden ? `<p class="small">${T('Lade herunter', 'عم ينزّل', 'Downloading')} ${UPD.prozent >= 0 ? UPD.prozent + ' %' : '…'}</p><div class="mob-balken"><i style="width:${Math.max(0, UPD.prozent)}%"></i></div>`
-        : `<button class="btn pri" data-mu="installieren">${ic('update')}${T('Herunterladen und installieren', 'نزّل وثبّت', 'Download and install')}</button>`;
+      z += window.ohRing ? `<div class="updzeile">${window.ohRing.html(updRing())}<div class="updst small">${updStatus()}</div></div>`
+        : UPD.laden ? `<p class="small">${T('Lade herunter', 'عم ينزّل', 'Downloading')} ${UPD.prozent >= 0 ? UPD.prozent + ' %' : '…'}</p><div class="mob-balken"><i style="width:${Math.max(0, UPD.prozent)}%"></i></div>`
+        : `<button class="btn pri" data-mu="ring">${ic('update')}${T('Herunterladen und installieren', 'نزّل وثبّت', 'Download and install')}</button>`;
     } else if (UPD.geprueft) z += `<p class="small">${T('Die App ist auf dem neuesten Stand.', 'التطبيق محدّث لآخر نسخة.', 'The app is up to date.')}</p>`;
-    if (!UPD.laden && !UPD.laeuft) z += ` <button class="btn" data-mu="pruefen">${T('Nach Updates suchen', 'دوّر على تحديث', 'Check for updates')}</button>`;
+    if (!UPD.laeuft) z += ` <button class="btn" data-mu="pruefen"${UPD.laden ? ' hidden' : ''}>${T('Nach Updates suchen', 'دوّر على تحديث', 'Check for updates')}</button>`;
     return z;
   }
-  function updZeigen() { const k = document.getElementById('mobUpd'); if (k) k.innerHTML = updHTML(); }
+  function updRing() {
+    const z = UPD.fertig ? 'done' : UPD.laden ? 'loading' : 'idle';
+    return { zustand: z, prozent: Math.max(0, UPD.prozent), data: ' data-mu="ring"', label: T('Herunterladen', 'نزّل', 'Download'),
+      titel: z === 'idle' ? T('Update herunterladen', 'نزّل التحديث', 'Download update') : z === 'loading' ? T('Lädt … Antippen bricht ab', 'عم ينزل … كبسة بتلغي', 'Downloading … tap to cancel')
+        : T('Fertig – Antippen installiert', 'جاهز – كبسة بتثبّت', 'Ready – tap to install') };
+  }
+  function updStatus() {
+    if (UPD.fertig) return T('Fertig – tippe auf ✓, dann fragt Android nach der Installation.', 'خلص – اكبس على ✓ وبعدين أندرويد بيسألك عن التثبيت.', 'Done – tap ✓ and Android will ask to install.');
+    if (UPD.laden) return `${T('Lädt …', 'عم ينزل …', 'Downloading …')} ${Math.max(0, UPD.prozent)} %<br><span class="muted">${T('Antippen bricht ab', 'كبسة عالحلقة بتلغي', 'Tap the ring to cancel')}</span>`;
+    return '';
+  }
+  // Ring und Text an Ort und Stelle ändern (sonst springt der Ring bei jedem Prozent neu herein)
+  function updSchluessel() { return [UPD.laeuft, UPD.fehler, UPD.neu ? UPD.neu.version : '', UPD.erlaubnis, UPD.geprueft, !!window.ohRing].join('|'); }
+  function updZeigen() {
+    const k = document.getElementById('mobUpd'); if (!k) return;
+    const sl = updSchluessel(), r = k.querySelector('.ohring'), st = k.querySelector('.updst');
+    if (r && st && window.ohRing && k.dataset.s === sl) {
+      window.ohRing.setzen(r, updRing()); st.innerHTML = updStatus();
+      const pr = k.querySelector('[data-mu=pruefen]'); if (pr) pr.hidden = UPD.laden;
+      return;
+    }
+    k.dataset.s = sl; k.innerHTML = updHTML();
+  }
   async function updPruefen(still) {
     if (UPD.laeuft || UPD.laden) return; UPD.laeuft = true; UPD.fehler = ''; updZeigen();
+    const vorher = UPD.neu && UPD.neu.version;
     try {
       const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=15`, { headers: { Accept: 'application/vnd.github+json' } });
       if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -163,23 +190,50 @@
         if (!best || neuer(v, best.version)) best = { version: v, url: a.browser_download_url, groesse: a.size };
       }
       UPD.neu = best && neuer(best.version, window.OH_MOBIL_VERSION) ? best : null;
+      if (!UPD.neu || UPD.neu.version !== vorher) { UPD.fertig = false; UPD.prozent = 0; } // ✓ gilt nur für die geladene Version
       const p = plugin(); if (UPD.neu && p) UPD.erlaubnis = (await p.darfInstallieren()).erlaubt;
       if (UPD.neu && window.ohMelden) window.ohMelden({ typ: 'system', title: T('App-Update verfügbar: ', 'في تحديث للتطبيق: ', 'App update available: ') + UPD.neu.version, lines: [T('Einstellungen → Herunterladen und installieren', 'الإعدادات ← نزّل وثبّت', 'Settings → Download and install')], link: '#/settings', key: 'app-upd-' + UPD.neu.version });
     } catch (e) { if (!still) UPD.fehler = T('Update-Suche fehlgeschlagen', 'ما زبط البحث عن تحديث', 'Update check failed') + ' (' + e.message + ')'; }
     UPD.laeuft = false; UPD.geprueft = true; updZeigen();
   }
-  async function updInstallieren() {
-    const p = plugin(); if (!p || !UPD.neu) return;
+  async function updLaden() {
+    const p = plugin(); if (!p || !UPD.neu || UPD.laden) return;
     if (!(await p.darfInstallieren()).erlaubt) { UPD.erlaubnis = false; updZeigen(); return p.erlaubnisOeffnen(); }
-    UPD.erlaubnis = true; UPD.laden = true; UPD.prozent = -1; UPD.fehler = ''; updZeigen();
-    const h = await p.addListener('fortschritt', e => { UPD.prozent = e.prozent; updZeigen(); });
-    try { await p.installieren({ url: UPD.neu.url }); } catch (e) { UPD.fehler = T('Download fehlgeschlagen', 'ما زبط التنزيل', 'Download failed') + ' (' + (e.message || e) + ')'; }
-    h.remove(); UPD.laden = false; updZeigen();
+    const gen = ++updGen;
+    UPD.erlaubnis = true; UPD.laden = true; UPD.fertig = false; UPD.prozent = 0; UPD.fehler = ''; updZeigen();
+    if (UPD.lauf) { try { await UPD.lauf; } catch (e) {} } // ein gerade abgebrochener Lauf muss erst enden
+    if (gen !== updGen) return;
+    if (typeof p.laden !== 'function') { // ältere native Seite: laden und sofort installieren
+      try { await p.installieren({ url: UPD.neu.url }); } catch (e) { UPD.fehler = T('Download fehlgeschlagen', 'ما زبط التنزيل', 'Download failed') + ' (' + (e.message || e) + ')'; }
+      UPD.laden = false; updZeigen(); return;
+    }
+    const h = await p.addListener('fortschritt', e => { if (gen === updGen && UPD.laden) { UPD.prozent = e.prozent; updZeigen(); } });
+    let ok = false, fehler = null;
+    UPD.lauf = p.laden({ url: UPD.neu.url });
+    try { await UPD.lauf; ok = true; } catch (e) { fehler = e; }
+    h.remove();
+    if (gen !== updGen) return; // abgebrochen – updAbbrechen hat schon aufgeräumt
+    UPD.lauf = null; UPD.laden = false;
+    if (ok) { UPD.fertig = true; UPD.prozent = 100; }
+    else if (!fehler || fehler.code !== 'ABGEBROCHEN') { UPD.prozent = 0; UPD.fehler = T('Download fehlgeschlagen', 'ما زبط التنزيل', 'Download failed') + ' (' + ((fehler && fehler.message) || fehler) + ')'; }
+    updZeigen();
+  }
+  async function updAbbrechen() {
+    const p = plugin(); if (!p || !UPD.laden) return;
+    updGen++; UPD.laden = false; UPD.prozent = 0; updZeigen();
+    try { await p.abbrechen(); } catch (e) {}
+  }
+  async function updOeffnen() {
+    const p = plugin(); if (!p || !UPD.fertig) return;
+    if (!(await p.darfInstallieren()).erlaubt) { UPD.erlaubnis = false; updZeigen(); return p.erlaubnisOeffnen(); }
+    try { await p.oeffnen(); }
+    catch (e) { UPD.fertig = false; UPD.prozent = 0; UPD.fehler = T('Installation nicht möglich', 'ما زبط التثبيت', 'Installation not possible') + ' (' + (e.message || e) + ')'; updZeigen(); }
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-mu]'); if (!b) return;
     const a = b.dataset.mu;
-    if (a === 'pruefen') updPruefen(); else if (a === 'installieren') updInstallieren();
+    if (a === 'pruefen') updPruefen();
+    else if (a === 'ring') { if (UPD.fertig) updOeffnen(); else if (UPD.laden) updAbbrechen(); else updLaden(); }
     else if (a === 'erlaubnis') { const p = plugin(); if (p) p.erlaubnisOeffnen(); }
   });
   // Nach der Rückkehr aus den Android-Einstellungen Erlaubnis neu lesen

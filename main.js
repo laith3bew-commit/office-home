@@ -165,18 +165,26 @@ function getUpdater() {
   updater.on('update-not-available', () => send('none', { version: app.getVersion() }));
   updater.on('download-progress', p => send('progress', { percent: Math.round(p.percent || 0) }));
   updater.on('update-downloaded', i => send('downloaded', { version: i.version }));
-  updater.on('error', e => send('error', { message: String(e && e.message || e).split('\n')[0] }));
+  updater.on('update-cancelled', () => send('cancelled', {}));
+  updater.on('error', e => { if (istAbbruch(e)) return; send('error', { message: String(e && e.message || e).split('\n')[0] }); });
   return updater;
 }
+let updToken = null; // Abbrechen des Herunterladens (Klick auf den Ring)
+function istAbbruch(e) { return !!e && ((e.constructor && e.constructor.name === 'CancellationError') || e.message === 'cancelled'); }
 ipcMain.handle('oh:updateCheck', async () => {
   if (!app.isPackaged) return { ok: false, message: 'Updates gibt es nur im installierten Programm.' };
   try { const r = await getUpdater().checkForUpdates(); return { ok: true, current: app.getVersion(), latest: r && r.updateInfo ? r.updateInfo.version : app.getVersion() }; }
   catch (e) { return { ok: false, message: String(e && e.message || e).split('\n')[0] }; }
 });
 ipcMain.handle('oh:updateDownload', async () => {
-  try { await getUpdater().downloadUpdate(); return { ok: true }; }
-  catch (e) { return { ok: false, message: String(e && e.message || e).split('\n')[0] }; }
+  const token = updToken = new (require('electron-updater').CancellationToken)();
+  try { await getUpdater().downloadUpdate(token); return { ok: true }; }
+  catch (e) {
+    if (token.cancelled || istAbbruch(e)) return { ok: false, abgebrochen: true };
+    return { ok: false, message: String(e && e.message || e).split('\n')[0] };
+  } finally { if (updToken === token) updToken = null; }
 });
+ipcMain.handle('oh:updateAbbrechen', () => { if (!updToken) return { ok: false }; updToken.cancel(); return { ok: true }; });
 ipcMain.handle('oh:updateInstall', () => { quitting = true; setImmediate(() => getUpdater().quitAndInstall(true, true)); return { ok: true }; });
 
 // ---------- Gedächtnis (Memory-Engine) ----------

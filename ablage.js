@@ -186,7 +186,7 @@
   async function loeschenFragen(m) {
         const b = baum(m), n = (S.documents || []).filter(d => b.has(d.mappeId)).length, f = b.size - 1;
         const zusatz = f ? T(` Die ${f} Hülle(n)/Hefter darin werden mit gelöscht.`, ` و${f} غلاف/دبّاسة جوّاته بينمسحوا معه.`, ` Its ${f} sleeve(s)/folder(s) are deleted too.`) : '';
-        if (await ohFrage(T(`„${m.name}“ löschen?${zusatz} Die ${n} Dokument(e) bleiben erhalten und stehen danach unter „Nicht abgelegt“.`, `بدك تمسح «${m.name}»؟${zusatz} المستندات (${n}) ما بتنمسح، بتطلع تحت «مش محطوط بملف».`, `Delete “${m.name}”?${zusatz} The ${n} document(s) are kept and appear under “Not filed”.`), { gefahr: true, ja: T('Löschen', 'امسح', 'Delete') })) loeschen(m);
+        if (await ohFrage(T(`„${m.name}“ löschen?${zusatz} Die ${n} Dokument(e) bleiben erhalten und stehen danach unter „Nicht abgelegt“.`, `بدك تمسح «${m.name}»؟${zusatz} المستندات (${n}) ما بتنمسح، بتطلع تحت «مش محطوط بملف».`, `Delete “${m.name}”?${zusatz} The ${n} document(s) are kept and appear under “Not filed”.`), { gefahr: true, bestaetigen: 'halten', ja: 'Löschen' })) loeschen(m);
   }
   function verschiebenNach(d) {
     const opts = [{ v: '', l: '— ' + T('nicht abgelegt', 'مش محطوط بملف', 'not filed') + ' —' }];

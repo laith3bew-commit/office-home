@@ -66,6 +66,7 @@
       ctx: { today: today(), lang: window.OH_LANG || 'de', persons: S.persons.map(p => ({ label: p.role, name: personName(p) })) } });
     if (!r || !r.ok) throw new Error((r && r.message) || 'Gemini hat nicht geantwortet.');
     const res = r.result || {};
+    if (it.mailId && !M().some(x => x.id === it.mailId)) { it.status = 'ignoriert'; it.ergebnis = ['E-Mail gelöscht']; return; } // während des Lesens gelöscht
     it.ki = res; it.personId = personVon(res.person, it.personId); if (res.titel) it.titel = String(res.titel).slice(0, 140); if (res.absender && !it.von) it.von = String(res.absender);
     it.schritte = vorschlaege(it, res); it.prio = it.schritte.reduce((p, s) => RANG[s.farbe] > RANG[p] ? s.farbe : p, res.wichtigkeit === 'hoch' ? 'rot' : 'gruen');
     if (res.wichtigkeit === 'hoch') it.prio = 'rot';
@@ -385,11 +386,13 @@
     const konten = await window.officeHome.mailKonten(); if (!konten.length) return { neu: 0, keinKonto: true };
     buero({ an: 'sekretariat', text: 'prüft das Postfach', dauer: 6 });
     const neue = []; let gesamt = 0;
+    const grab = new Map((Array.isArray(S.mailsGeloescht) ? S.mailsGeloescht : []).map(g => [g.id, g])); // in Home Office gelöschte Mails
     for (const k of konten) {
       const r = await window.officeHome.mailAbrufen(k.id, opts && opts.seit ? { seit: opts.seit, max: opts.max } : undefined); if (r && r.gesamt) gesamt += r.gesamt;
       if (!r || !r.ok) { if (!still) toast('E-Mail ' + k.user + ': ' + ((r && r.message) || 'Fehler')); melde({ typ: 'system', title: 'E-Mail-Abruf fehlgeschlagen (' + k.user + ')', lines: [(r && r.message) || ''], key: 'mailerr:' + k.id + ':' + today() }); continue; }
       for (const x of r.mails || []) {
-        if (x.zuGross || M().some(m => m.acc === k.id && m.uid === x.uid)) continue;
+        const tot = grab.get(k.id + ':' + x.uid);
+        if (x.zuGross || M().some(m => m.acc === k.id && m.uid === x.uid) || (tot && (!tot.msgId || !x.msgId || tot.msgId === x.msgId))) continue;
         const m = { id: uid(), acc: k.id, uid: x.uid, msgId: x.msgId, from: x.from, fromName: x.fromName, to: x.to, subject: x.subject, date: x.date, snippet: String(x.text || '').replace(/\s+/g, ' ').slice(0, 220), atts: [], status: 'neu', gelesen: false, personId: k.personId || '' };
         await mailInhalt(m, x);
         M().unshift(m); neue.push(m);

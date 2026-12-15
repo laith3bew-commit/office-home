@@ -1359,5 +1359,23 @@ const regelnKA = T => [
   [/^Die IBAN (.+) wird beim Übernehmen bei „(.+)“ gespeichert\.$/, (m, a, b) => 'The IBAN ' + a + ' will be saved with “' + b + '” when you add.'],
   [/^Kontostand (.+) am (.+)$/, (m, a, b) => 'balance ' + a + ' on ' + b]
 ];
-window.OH_EN = { W, MON, regeln: (T, W) => regeln(T, W).concat(regeln220(T), regelnKA(T)) };
+/* 2.23: Bewegungen nach UI Moments – Download-Ring beim Programm-Update */
+Object.assign(W, {
+  'Klick auf den Ring bricht ab.': 'Clicking the ring cancels.',
+  'Klick auf ✓: Das Programm schließt sich kurz, installiert das Update und startet neu. Deine Daten bleiben erhalten.': 'Click ✓: the program closes briefly, installs the update and restarts. Your data stays safe.',
+  'Herunterladen abgebrochen': 'Download cancelled', 'Update bereit – neu starten': 'Update ready – restart', 'Update bereit': 'Update ready', 'neu starten': 'restart',
+  /* Gedrückt halten / Zum Bestätigen schieben (dialog.js) */
+  'Halten zum Löschen': 'Hold to delete', 'Halten zum Entfernen': 'Hold to remove', 'Halten zum Aufheben': 'Hold to revoke', 'Halten zum Trennen': 'Hold to disconnect', 'Halten zum Ersetzen': 'Hold to replace',
+  'Zum Löschen schieben': 'Slide to delete', 'Zum Entfernen schieben': 'Slide to remove', 'Zum Aufheben schieben': 'Slide to revoke', 'Zum Trennen schieben': 'Slide to disconnect', 'Zum Ersetzen schieben': 'Slide to replace',
+  'Zum Abmelden schieben': 'Slide to remove device', 'Zum Entkoppeln schieben': 'Slide to unpair', 'Abmelden': 'Remove', 'Entkoppeln': 'Unpair',
+  'E-Mail löschen?': 'Delete email?', 'Sie verschwindet nur aus Home Office – im Postfach bleibt sie erhalten.': 'It is only removed from Home Office – it stays in your mailbox.',
+  'E-Mail gelöscht – im Postfach bleibt sie erhalten': 'Email deleted – it stays in your mailbox', 'Nur aus Home Office löschen – im Postfach bleibt sie erhalten': 'Delete only from Home Office – it stays in your mailbox', 'E-Mail gelöscht': 'Email deleted',
+  'gedrückt halten': 'hold', 'Halten': 'Hold', 'Länger gedrückt halten': 'Keep holding', 'Bis zum Ende schieben': 'Slide all the way', 'Bestätigt': 'Confirmed'
+});
+const regelnUM = () => [
+  [/^Wird heruntergeladen … (\d+) %$/, (m, a) => 'Downloading … ' + a + ' %'], [/^Version (\S+) ist bereit\.$/, (m, a) => 'Version ' + a + ' is ready.'],
+  [/^Neue Version (\S+) verfügbar\.$/, (m, a) => 'New version ' + a + ' available.'], [/^Update lädt … (\d+) %$/, (m, a) => 'Update downloading … ' + a + ' %'],
+  [/^Update (\S+) verfügbar$/, (m, a) => 'Update ' + a + ' available']
+];
+window.OH_EN = { W, MON, regeln: (T, W) => regeln(T, W).concat(regeln220(T), regelnKA(T), regelnUM()) };
 })();

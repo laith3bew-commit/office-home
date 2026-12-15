@@ -177,7 +177,9 @@
 
   // ---------- Warte-Fenster ----------
   function warten(text) {
-    closeModal(); const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'modal';
+    closeModal();
+    if (window.ohLade && !(window.officeHome && window.officeHome.mobil)) { const h = window.ohLade.start(text); return ok => h.ende(ok !== false); } // Glas-Schleier mit Welle (lade.js)
+    const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'modal';
     bg.innerHTML = `<div class="modal" style="width:min(420px,92vw)"><div class="kaWarte"><div class="kaDreh"></div><div>${esc(text)}</div></div></div>`;
     document.body.appendChild(bg); return () => { if (bg.isConnected) bg.remove(); };
   }
@@ -193,7 +195,7 @@
     let r;
     try { r = await window.officeHome.kiKontoauszug({ parts: [{ mime: 'application/pdf', data: new Uint8Array(await file.arrayBuffer()) }] }); }
     catch (er) { r = { ok: false, message: String(er && er.message || er) }; }
-    zu();
+    zu(!!(r && r.ok));
     if (!r || !r.ok) { ohHinweis('Kontoauszug konnte nicht gelesen werden: ' + ((r && r.message) || 'unbekannter Fehler')); return; }
     aufbereiten(r.result || {}, { quelle: 'pdf', datei: file.name });
   }

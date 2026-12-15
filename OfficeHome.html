@@ -337,7 +337,11 @@ body.is-demo .mainwrap{box-shadow:inset 0 4px 0 var(--accent2)}
 .scanb h3{flex-wrap:wrap;gap:8px} .scantitle{font:inherit;font-weight:700;border:1px solid transparent;border-radius:6px;padding:2px 6px;min-width:220px} .scantitle:hover,.scantitle:focus{border-color:var(--line)}
 .pages{display:flex;gap:12px;flex-wrap:wrap} .pgc{width:150px} .pgimg{height:200px;border:1px solid var(--line);border-radius:14px;background:var(--panel2);display:flex;align-items:center;justify-content:center;overflow:hidden} .pgimg img{max-width:100%;max-height:100%}
 .pgbar{display:flex;align-items:center;gap:2px;margin-top:4px} .pgbar .btn{padding:2px 6px} .pgmode{width:100%;font-size:12px;padding:3px;margin-top:2px}
-.updchip{display:block;margin:0 14px 10px;padding:9px 12px;border-radius:999px;background:#A9B8CA;color:#1B2A44;font-size:12.5px;font-weight:600;text-decoration:none;text-align:center}
+.updchip{display:flex;align-items:center;gap:8px;margin:0 14px 10px;padding:4px 12px 4px 4px;border-radius:999px;background:#A9B8CA;color:#1B2A44;font-size:12.5px;font-weight:600}
+.updchip .updtxt{flex:1;min-width:0;color:inherit;text-decoration:none;line-height:1.25;overflow-wrap:anywhere}
+.updchip .ohring{--accent:#1B2A44;--on-accent:#F4F0E8;--panel:#F4F0E8;--ink:#1B2A44;--line:rgba(27,42,68,.22);--ok:#2F6B4F}
+.updchip .ohring[data-state=done]{color:#fff}
+.updzeile{display:flex;align-items:center;gap:14px;margin:6px 0 12px} .updzeile .updst{flex:1;min-width:0}
 .dsgrid{display:flex;flex-wrap:wrap;gap:14px}
 .dstile{border:2px solid var(--line);border-radius:16px;padding:8px;background:transparent;cursor:pointer;text-align:center;font:inherit;color:inherit}
 .dstile.on{border-color:var(--accent2);background:var(--accent-soft)}
@@ -783,7 +787,9 @@ html[dir=rtl] .app.sidemini .sidetog svg{transform:scaleX(-1) rotate(180deg)}
 <body>
 <script src="i18n-en.js"></script>
 <script src="i18n.js"></script>
+<script src="bewegung.js"></script>
 <script src="dialog.js"></script>
+<script src="farbrad.js"></script>
 <script src="vorlagen.js"></script>
 <div class="app">
   <aside class="side">
@@ -2671,13 +2677,23 @@ AFTER.settings = async () => {
 };
 
 // ---------- Sicherung / Kalender ----------
+// Glas-Schleier mit Welle (lade.js) für Arbeiten, auf die man wartet – auf dem Handy nicht (dort nur beim Herunterziehen)
+function ladeStart(de, ar, en){
+  if (MOBIL || !window.ohLade) return {text(){}, prozent(){}, ende(){}};
+  return window.ohLade.start(window.ohTx ? window.ohTx(de, ar, en) : de);
+}
 async function backup(){
   if (MODE === 'demo') return alert('Im Demo-Modus gibt es keine Sicherung – das sind nur Beispieldaten. Für deine echten Daten oben auf „Live“ umschalten.');
-  const files = {};
-  for (const d of [...S.documents, ...(S.marken || [])]) if (d.fileId) { /* Dokumente + Internetmarken-Bilder */ const f = await fileGet(d.fileId); if (f) files[d.fileId] = {name:f.name, type:f.type, data: await blobToDataURL(f.blob)}; }
-  S.settings.lastBackup = today(); save();
-  const vault = DB.db ? await DB.get('kv', 'vault') : null; // Tresor nur verschlüsselt
-  const data = {app:'OfficeHome', version:1, exported:new Date().toISOString(), state:S, files, vault: vault || null};
+  const h = ladeStart('Sicherung wird erstellt …', 'عم ينعمل نسخ احتياطي …', 'Creating backup …');
+  let data;
+  try {
+    const files = {}, liste = [...S.documents, ...(S.marken || [])].filter(d => d.fileId); let i = 0; /* Dokumente + Internetmarken-Bilder */
+    for (const d of liste) { const f = await fileGet(d.fileId); if (f) files[d.fileId] = {name:f.name, type:f.type, data: await blobToDataURL(f.blob)}; h.prozent(++i / liste.length); }
+    S.settings.lastBackup = today(); save();
+    const vault = DB.db ? await DB.get('kv', 'vault') : null; // Tresor nur verschlüsselt
+    data = {app:'OfficeHome', version:1, exported:new Date().toISOString(), state:S, files, vault: vault || null};
+  } catch (e) { h.ende(false); throw e; }
+  h.ende();
   download(`OfficeHome-Sicherung-${today()}.json`, new Blob([JSON.stringify(data)], {type:'application/json'}));
   toast('Sicherung erstellt'); render();
 }
@@ -2687,10 +2703,15 @@ async function restore(){
   let data; try { data = JSON.parse(await f.text()); } catch (e) { return alert('Datei ist keine gültige Sicherung.'); }
   if (data.app !== 'OfficeHome' || !data.state) return alert('Datei ist keine Home-Office-Sicherung.');
   if (!(await ohFrage('Achtung: Alle aktuellen Daten werden durch die Sicherung vom ' + fmtDate((data.exported || '').slice(0, 10)) + ' ersetzt. Fortfahren?'))) return;
-  if (DB.db) await DB.clear('files');
-  for (const [id, x] of Object.entries(data.files || {})) await filePut(id, {name:x.name, type:x.type, blob: await dataURLtoBlob(x.data)});
-  if (data.vault && DB.db) await DB.put('kv', 'vault', data.vault); vaultLock(true); VT.blob = null; VT._loaded = false;
-  S = migrate(data.state); save(); toast('Sicherung wiederhergestellt'); location.hash = '#/dashboard'; render();
+  const h = ladeStart('Sicherung wird wiederhergestellt …', 'عم ترجع النسخة الاحتياطية …', 'Restoring backup …');
+  try {
+    if (DB.db) await DB.clear('files');
+    const dateien = Object.entries(data.files || {}); let i = 0;
+    for (const [id, x] of dateien) { await filePut(id, {name:x.name, type:x.type, blob: await dataURLtoBlob(x.data)}); h.prozent(++i / dateien.length); }
+    if (data.vault && DB.db) await DB.put('kv', 'vault', data.vault); vaultLock(true); VT.blob = null; VT._loaded = false;
+    S = migrate(data.state); save();
+  } catch (e) { h.ende(false); throw e; }
+  h.ende(); toast('Sicherung wiederhergestellt'); location.hash = '#/dashboard'; render();
 }
 async function wipe(){
   if (MODE === 'demo') return ACT.demoReset();
@@ -2815,23 +2836,45 @@ window.addEventListener('beforeunload', () => { if (saveTimer && DB.db) { clearT
 
 // ---------- Programm-Update (nur Desktop) ----------
 const UPD = {state:'idle', current:'', version:'', percent:0, message:''};
+// Download-Ring (lade.js): Pille „Herunterladen“ → Ring füllt sich (Klick bricht ab) → ✓ (Klick installiert)
+const UPD_RING = ['available', 'downloading', 'downloaded'];
+function updRingOpt(klein){
+  const z = UPD.state === 'downloading' ? 'loading' : UPD.state === 'downloaded' ? 'done' : 'idle', tx = (de, ar, en) => window.ohTx ? window.ohTx(de, ar, en) : de;
+  return {zustand:z, prozent:UPD.percent || 0, klein, act: z === 'idle' ? 'updDownload' : z === 'loading' ? 'updAbbrechen' : 'updInstall',
+    label: tx('Herunterladen', 'نزّل التحديث', 'Download'),
+    titel: z === 'idle' ? tx('Update herunterladen', 'نزّل التحديث', 'Download update') : z === 'loading' ? tx('Lädt … Klick bricht ab', 'عم ينزل … كبسة بتلغي', 'Downloading … click to cancel') : tx('Fertig – Klick installiert und startet neu', 'جاهز – كبسة بتثبّت وبتعيد التشغيل', 'Ready – click to install and restart')};
+}
+function updStatusHTML(){
+  const u = UPD;
+  if (u.state === 'checking') return 'Suche nach Updates …';
+  if (u.state === 'none') return '✓ Du hast die neueste Version.';
+  if (u.state === 'available') return `<b>Neue Version ${esc(u.version)} verfügbar.</b>`;
+  if (u.state === 'downloading') return `Wird heruntergeladen … ${u.percent} %<div class="small muted">Klick auf den Ring bricht ab.</div>`;
+  if (u.state === 'downloaded') return `<b>Version ${esc(u.version)} ist bereit.</b> Klick auf ✓: Das Programm schließt sich kurz, installiert das Update und startet neu. Deine Daten bleiben erhalten.`;
+  if (u.state === 'error') return `<span style="color:var(--danger)">Update fehlgeschlagen: ${esc(u.message)}</span>`;
+  return '';
+}
 function updCardHTML(){
-  const u = UPD; let st = '', btn = '';
-  if (u.state === 'checking') st = 'Suche nach Updates …';
-  else if (u.state === 'none') st = '✓ Du hast die neueste Version.';
-  else if (u.state === 'available') { st = `<b>Neue Version ${esc(u.version)} verfügbar.</b>`; btn = '<button class="btn pri" data-act="updDownload">Herunterladen und installieren</button>'; }
-  else if (u.state === 'downloading') st = `Wird heruntergeladen … ${u.percent} %<div style="height:6px;background:var(--c-grid);border-radius:3px;margin-top:6px"><div style="height:6px;width:${u.percent}%;background:var(--c-1);border-radius:3px"></div></div>`;
-  else if (u.state === 'downloaded') { st = `<b>Version ${esc(u.version)} ist bereit.</b> Das Programm schließt sich kurz, installiert das Update und startet neu. Deine Daten bleiben erhalten.`; btn = '<button class="btn pri" data-act="updInstall">Jetzt installieren und neu starten</button>'; }
-  else if (u.state === 'error') st = `<span style="color:var(--danger)">Update fehlgeschlagen: ${esc(u.message)}</span>`;
+  const u = UPD, ring = UPD_RING.includes(u.state) && window.ohRing, st = updStatusHTML();
+  const btn = !ring && u.state === 'available' ? '<button class="btn pri" data-act="updDownload">Herunterladen und installieren</button>' : !ring && u.state === 'downloaded' ? '<button class="btn pri" data-act="updInstall">Jetzt installieren und neu starten</button>' : '';
   return `<h3>Programm-Update</h3><p style="margin-top:0">Installierte Version: <b>${esc(u.current || '–')}</b></p>
-    ${st ? `<p>${st}</p>` : ''}<div style="display:flex;gap:8px;flex-wrap:wrap">${btn}${['idle', 'none', 'error'].includes(u.state) ? '<button class="btn" data-act="updCheck">Nach Updates suchen</button>' : ''}</div>
+    ${ring ? `<div class="updzeile">${window.ohRing.html(updRingOpt(false))}<div class="updst">${st}</div></div>` : st ? `<p>${st}</p>` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${btn}${['idle', 'none', 'error'].includes(u.state) ? '<button class="btn" data-act="updCheck">Nach Updates suchen</button>' : ''}</div>
     <p class="small muted">Das Programm sucht beim Start automatisch nach einer neuen Version (Internet nötig).</p>`;
 }
 function updUI(){
-  const card = $('#updCard'); if (card) card.innerHTML = updCardHTML();
+  const card = $('#updCard'), ringDa = UPD_RING.includes(UPD.state) && window.ohRing;
+  if (card) { // Ring an Ort und Stelle ändern, damit er sich verwandelt statt neu zu erscheinen
+    const r = card.querySelector('.ohring'), st = card.querySelector('.updst');
+    if (r && st && ringDa) { window.ohRing.setzen(r, updRingOpt(false)); const h = updStatusHTML(); if (st.dataset.h !== h) { st.dataset.h = h; st.innerHTML = h; } }
+    else card.innerHTML = updCardHTML();
+  }
   const chip = $('#updChip'); if (!chip) return;
-  const show = ['available', 'downloading', 'downloaded'].includes(UPD.state);
-  chip.innerHTML = show ? `<a href="#/settings" class="updchip">${UPD.state === 'downloaded' ? 'Update bereit – neu starten' : UPD.state === 'downloading' ? 'Update lädt … ' + UPD.percent + ' %' : 'Update ' + esc(UPD.version) + ' verfügbar'}</a>` : '';
+  if (!UPD_RING.includes(UPD.state)) { chip.innerHTML = ''; return; }
+  const txt = UPD.state === 'downloaded' ? 'Update bereit – neu starten' : UPD.state === 'downloading' ? 'Update lädt … ' + UPD.percent + ' %' : 'Update ' + UPD.version + ' verfügbar';
+  const r = chip.querySelector('.ohring'), a = chip.querySelector('.updtxt');
+  if (r && a && ringDa) { window.ohRing.setzen(r, updRingOpt(true)); if (a.dataset.t !== txt) { a.dataset.t = txt; a.textContent = txt; } }
+  else chip.innerHTML = `<div class="updchip">${ringDa ? window.ohRing.html(updRingOpt(true)) : ''}<a href="#/settings?tab=system" class="updtxt" data-t="${esc(txt)}">${esc(txt)}</a></div>`;
 }
 function initUpdates(){
   if (!DESKTOP || !window.officeHome.onUpdate) return;
@@ -2839,7 +2882,8 @@ function initUpdates(){
   window.officeHome.onUpdate(d => {
     if (d.type === 'available') { if (['downloading', 'downloaded'].includes(UPD.state) && UPD.version === d.version) return; const neu = UPD.version !== d.version || UPD.state !== 'available'; UPD.state = 'available'; UPD.version = d.version; if (neu) toast('Neue Version ' + d.version + ' verfügbar'); }
     else if (d.type === 'none') { if (UPD.state === 'checking') UPD.state = 'none'; }
-    else if (d.type === 'progress') { UPD.state = 'downloading'; UPD.percent = d.percent; }
+    else if (d.type === 'progress') { if (UPD.abbruch) return; UPD.state = 'downloading'; UPD.percent = d.percent; }
+    else if (d.type === 'cancelled') { if (UPD.state === 'downloading') { UPD.state = 'available'; UPD.percent = 0; } }
     else if (d.type === 'downloaded') { UPD.state = 'downloaded'; UPD.version = d.version; }
     else if (d.type === 'error') { if (UPD.state !== 'idle') { UPD.state = 'error'; UPD.message = d.message; } }
     updUI();
@@ -2851,7 +2895,10 @@ AFTER.persons = async () => { if (DESKTOP && !GS.status && window.officeHome.gSt
 Object.assign(ACT, {
   updCheck: async () => { UPD.state = 'checking'; updUI(); const r = await window.officeHome.updateCheck();
     if (!r.ok) { UPD.state = 'error'; UPD.message = r.message; } else if (UPD.state === 'checking') UPD.state = r.latest && r.latest !== r.current ? UPD.state : 'none'; updUI(); },
-  updDownload: async () => { UPD.state = 'downloading'; UPD.percent = 0; updUI(); const r = await window.officeHome.updateDownload(); if (!r.ok) { UPD.state = 'error'; UPD.message = r.message; updUI(); } },
+  updDownload: async () => { if (UPD.state === 'downloading') return; UPD.abbruch = false; UPD.state = 'downloading'; UPD.percent = 0; updUI(); const r = await window.officeHome.updateDownload();
+    if (!r.ok) { if (r.abgebrochen) { if (UPD.state === 'downloading') { UPD.state = 'available'; UPD.percent = 0; } } else { UPD.state = 'error'; UPD.message = r.message; } updUI(); } },
+  updAbbrechen: async () => { if (UPD.state !== 'downloading') return; UPD.abbruch = true; UPD.state = 'available'; UPD.percent = 0; updUI();
+    if (window.officeHome.updateAbbrechen) await window.officeHome.updateAbbrechen(); toast('Herunterladen abgebrochen'); },
   updInstall: async () => { await flushSave(); toast('Update wird installiert …'); await window.officeHome.updateInstall(); }
 });
 
@@ -3658,12 +3705,14 @@ async function scanIntake(d, targetId){
   if (parseHash().route === 'scan') render(); else { renderNav(parseHash().route); }
   return b;
 }
-async function scanPdf(b){
-  const parts = [];
+async function scanPdf(b, h){ // h = Lade-Anzeige (nur wenn von Hand gestartet)
+  const parts = []; let i = 0;
   for (const pg of b.pages) {
+    if (h) h.prozent(i++ / (b.pages.length + 1));
     if (pg.kind === 'pdf') { const f = await fileGet(pg.fileId); parts.push({mime:'application/pdf', data:new Uint8Array(await f.blob.arrayBuffer())}); continue; }
     const c = await renderPage(pg, 2200); const bl = await toBlob(c, 'image/jpeg', pg.mode === 'farbe' ? 0.85 : 0.8); parts.push({mime:'image/jpeg', data:new Uint8Array(await bl.arrayBuffer())});
   }
+  if (h) h.prozent(b.pages.length / (b.pages.length + 1));
   const r = await window.officeHome.makePdf(parts, b.title); if (!r.ok) throw new Error(r.message);
   return new Blob([r.data], {type:'application/pdf'});
 }
@@ -3772,11 +3821,12 @@ Object.assign(ACT, {
   scanMove: d => { const [bid, pid, dir] = d.id.split(':'); const b = getScan(bid); const i = b.pages.findIndex(p => p.id === pid), j = i + Number(dir); if (j < 0 || j >= b.pages.length) return; [b.pages[i], b.pages[j]] = [b.pages[j], b.pages[i]]; save(); render(); },
   scanDelPage: async d => { const [b, pg] = scanPg(d.id); if (!pg || !(await ohFrage('Diese Seite löschen?'))) return; await fileDel(pg.fileId); b.pages = b.pages.filter(p => p.id !== pg.id); save(); render(); },
   scanDel: async d => { const b = getScan(d.id); if (b && (await ohFrage('„' + b.title + '“ mit allen Seiten löschen?'))) await scanDelete(b); },
-  scanView: async d => { const b = getScan(d.id); toast('PDF wird erstellt …'); try { const pdf = await scanPdf(b); await window.officeHome.openFile(b.title + '.pdf', await pdf.arrayBuffer()); } catch (e) { alert('PDF fehlgeschlagen: ' + e.message); } },
-  scanFile: async d => { const b = getScan(d.id); toast('PDF wird erstellt …');
-    try { const pdf = await scanPdf(b); const file = new File([pdf], b.title.replace(/[\\/:*?"<>|]/g, '') + '.pdf', {type:'application/pdf'});
+  scanView: async d => { const b = getScan(d.id); if (MOBIL || !window.ohLade) toast('PDF wird erstellt …'); const h = ladeStart('PDF wird erstellt …', 'عم ينعمل الـ PDF …', 'Creating PDF …');
+    try { const pdf = await scanPdf(b, h); h.ende(); await window.officeHome.openFile(b.title + '.pdf', await pdf.arrayBuffer()); } catch (e) { h.ende(false); alert('PDF fehlgeschlagen: ' + e.message); } },
+  scanFile: async d => { const b = getScan(d.id); if (MOBIL || !window.ohLade) toast('PDF wird erstellt …'); const h = ladeStart('PDF wird erstellt …', 'عم ينعمل الـ PDF …', 'Creating PDF …');
+    try { const pdf = await scanPdf(b, h); h.ende(); const file = new File([pdf], b.title.replace(/[\\/:*?"<>|]/g, '') + '.pdf', {type:'application/pdf'});
       editDoc(null, {title:b.title, date:today()}, file, async () => { await scanDelete(b); toast('Als Dokument abgelegt'); }); }
-    catch (e) { alert('PDF fehlgeschlagen: ' + e.message); } }
+    catch (e) { h.ende(false); alert('PDF fehlgeschlagen: ' + e.message); } }
 });
 
 // ---------- Kalender (Version 2.12) ----------
@@ -4412,5 +4462,6 @@ function initBuero(){
 <script src="ablage.js"></script>
 <script src="schalter.js"></script>
 <script src="sync.js"></script>
+<script src="lade.js"></script>
 </body>
 </html>

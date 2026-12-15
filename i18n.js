@@ -433,6 +433,24 @@ R.unshift(
   [/^Heute: (\d+) Termine?, (\d+) Fristen? fällig, (\d+) (?:offener Vorgang|offene Vorgänge)\.(?: Als Nächstes: (.+) am (\S+?)(?: um (\S+?))?\.)?$/,
     (m, a, b, c, x, d, u) => 'اليوم: ' + a + ' مواعيد، ' + b + ' مهل مستحقة، ' + c + ' ملفات مفتوحة.' + (x ? ' التالي: ' + x + ' في ' + d + (u ? ' الساعة ' + u : '') + '.' : '')]
 );
+/* 2.23: Bewegungen nach UI Moments – Download-Ring beim Programm-Update */
+Object.assign(W, {
+  'Klick auf den Ring bricht ab.': 'كبسة عالحلقة بتلغي التنزيل.',
+  'Klick auf ✓: Das Programm schließt sich kurz, installiert das Update und startet neu. Deine Daten bleiben erhalten.': 'كبسة على ✓: البرنامج بيسكّر شوي، بيثبّت التحديث وبيرجع يشتغل. بياناتك بتضل محفوظة.',
+  'Herunterladen abgebrochen': 'انلغى التنزيل', 'Update bereit – neu starten': 'التحديث جاهز – إعادة التشغيل', 'Update bereit': 'التحديث جاهز', 'neu starten': 'إعادة التشغيل',
+  /* Gedrückt halten / Zum Bestätigen schieben (dialog.js) */
+  'Halten zum Löschen': 'ضلّ ماسك لتمسح', 'Halten zum Entfernen': 'ضلّ ماسك لتشيل', 'Halten zum Aufheben': 'ضلّ ماسك لتلغي', 'Halten zum Trennen': 'ضلّ ماسك لتفصل', 'Halten zum Ersetzen': 'ضلّ ماسك لتستبدل',
+  'Zum Löschen schieben': 'اسحب لتمسح', 'Zum Entfernen schieben': 'اسحب لتشيل', 'Zum Aufheben schieben': 'اسحب لتلغي', 'Zum Trennen schieben': 'اسحب لتفصل', 'Zum Ersetzen schieben': 'اسحب لتستبدل',
+  'Zum Abmelden schieben': 'اسحب لتفصل الجهاز', 'Zum Entkoppeln schieben': 'اسحب لتفصل', 'Abmelden': 'فصل', 'Entkoppeln': 'فصل',
+  'E-Mail löschen?': 'حذف الإيميل؟', 'Sie verschwindet nur aus Home Office – im Postfach bleibt sie erhalten.': 'بينحذف من Home Office بس – بيضل محفوظ بصندوق البريد.',
+  'E-Mail gelöscht – im Postfach bleibt sie erhalten': 'انحذف الإيميل – بيضل بصندوق البريد', 'Nur aus Home Office löschen – im Postfach bleibt sie erhalten': 'بينحذف من Home Office بس – بيضل بصندوق البريد', 'E-Mail gelöscht': 'انحذف الإيميل',
+  'gedrückt halten': 'ضلّ ماسك', 'Halten': 'ضلّ ماسك', 'Länger gedrückt halten': 'ضلّ ماسك شوي كمان', 'Bis zum Ende schieben': 'اسحب للآخر', 'Bestätigt': 'تمّ'
+});
+R.push(
+  [/^Wird heruntergeladen … (\d+) %$/, (m, a) => 'عم ينزل … ' + a + ' %'], [/^Version (\S+) ist bereit\.$/, (m, a) => 'النسخة ' + a + ' جاهزة.'],
+  [/^Neue Version (\S+) verfügbar\.$/, (m, a) => 'نسخة جديدة ' + a + ' متوفرة.'], [/^Update lädt … (\d+) %$/, (m, a) => 'التحديث عم ينزل … ' + a + ' %'],
+  [/^Update (\S+) verfügbar$/, (m, a) => 'التحديث ' + a + ' متوفر']
+);
 function zeit(a) { return a.split(' + ').map(x => ({ '1 Woche': 'أسبوع', '1 Tag': 'يوم', '1 Stunde': 'ساعة' }[x] || x)).join(' + '); }
 
 /* ---------- Übersetzen ---------- */

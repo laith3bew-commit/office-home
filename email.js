@@ -72,13 +72,32 @@
   const groesse = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   const istBild = a => /^image\//.test(a.type || '');
   const endung = a => (String(a.name || '').split('.').pop() || '').slice(0, 5).toUpperCase();
+  /* 2.23: E-Mail nur aus Home Office löschen – im Postfach bleibt sie. Der Grabstein in S.mailsGeloescht
+     (acc:uid + Message-ID) verhindert, dass sie beim nächsten Abruf zurückkommt. Dateien, die ein Dokument nutzt, bleiben. */
+  async function mailEntfernen(m) {
+    if (!Array.isArray(S.mailsGeloescht)) S.mailsGeloescht = [];
+    const gid = m.acc + ':' + m.uid;
+    if (m.acc && m.uid != null && !S.mailsGeloescht.some(g => g.id === gid)) S.mailsGeloescht.push({ id: gid, msgId: m.msgId || '', at: new Date().toISOString() });
+    if (S.mailsGeloescht.length > 5000) S.mailsGeloescht = S.mailsGeloescht.slice(-5000);
+    const fids = [m.textFileId, m.htmlFileId, ...(m.atts || []).map(a => a.fileId)].filter(Boolean);
+    const genutzt = new Set([...(S.documents || []).map(d => d.fileId), ...M().filter(x => x.id !== m.id).flatMap(x => [x.textFileId, x.htmlFileId, ...(x.atts || []).map(a => a.fileId)])].filter(Boolean));
+    for (const fid of fids) {
+      if (MU.urls[fid]) { URL.revokeObjectURL(MU.urls[fid]); delete MU.urls[fid]; }
+      if (!genutzt.has(fid) && typeof fileDel === 'function') { try { await fileDel(fid); } catch (e) {} }
+    }
+    // offene Einträge der Eingangskette zu dieser Mail ruhen lassen (Karten bleiben als „nicht bearbeitet“ sichtbar)
+    (Array.isArray(S.eingang) ? S.eingang : []).forEach(it => { if (it.mailId === m.id && ['warte', 'liest', 'frage', 'vorschlag', 'fehler'].includes(it.status)) { it.status = 'ignoriert'; it.ergebnis = ['E-Mail gelöscht']; } });
+    S.mails = M().filter(x => x.id !== m.id);
+    delete MU.text[m.id]; delete MU.extern[m.id]; if (MU.sel === m.id) MU.sel = '';
+    save(); toast('E-Mail gelöscht – im Postfach bleibt sie erhalten'); render();
+  }
   function leseHTML(m) {
     const t = MU.text[m.id], hatHtml = !!m.htmlFileId, ans = hatHtml ? MU.ansicht : 'text', gs = !!m.gesendet;
     const anh = (m.atts || []).filter(a => !a.inline), imText = (m.atts || []).filter(a => a.inline && istBild(a));
     const wer = gs ? 'An: ' + esc(m.to) + ((MU.konten || []).length > 1 ? ' · von ' + esc(m.von) : '') : esc(m.fromName ? m.fromName + ' <' + m.from + '>' : m.from);
     return `<div class="mrhead"><h3 style="margin:0">${esc(m.subject)}</h3><div class="small muted">${wer} · ${esc(new Date(m.date).toLocaleString('de-DE'))}</div>
       ${gs ? '' : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${m.status === 'neu' || m.status === 'ignoriert' ? `<button class="btn sm pri" data-act="mBuero" data-id="${m.id}">${icon('alle')}Ans Büro (Gemini liest)</button>` : `<span class="badge">${(STATUS[m.status] || STATUS.neu)[0]}</span>`}
-      <button class="btn sm" data-act="mAntwort" data-id="${m.id}">${icon('mail')}Antworten</button>${m.status === 'neu' ? `<button class="btn sm" data-act="mIgnor" data-id="${m.id}">Nicht bearbeiten</button>` : ''}</div>`}
+      <button class="btn sm" data-act="mAntwort" data-id="${m.id}">${icon('mail')}Antworten</button>${m.status === 'neu' ? `<button class="btn sm" data-act="mIgnor" data-id="${m.id}">Nicht bearbeiten</button>` : ''}<button class="btn sm" style="margin-inline-start:auto" data-act="mLoeschen" data-id="${m.id}" title="Nur aus Home Office löschen – im Postfach bleibt sie erhalten">${icon('loeschen')}Löschen</button></div>`}
       ${!m.voll ? `<div class="small muted" style="margin-top:8px">${m.vollFehler ? 'Bilder und Anhänge konnten nicht geladen werden: ' + esc(m.vollFehler) : (gs && m.attNamen && m.attNamen.length ? m.attNamen.length + ' Anhang/Anhänge und Bilder' : 'Bilder und Anhänge') + ' werden aus dem Postfach geladen …'}</div>` : ''}
       ${anh.length ? `<div class="mgal">${anh.map(a => `<div class="mtile" data-act="mAttOpen" data-id="${m.id}" data-f="${a.fileId}" title="${esc(a.name)}">${istBild(a) ? `<img data-thumb="${a.fileId}" alt="">` : `<span class="mext">${esc(endung(a) || 'DATEI')}</span>`}
           <span class="mtn">${esc(kurz(a.name, 28))}</span><span class="mts">${groesse(a.size || 0)}</span>
@@ -216,6 +235,9 @@
     mAntwort: async d => { const m = M().find(x => x.id === d.id); if (!m) return; const t = MU.text[m.id] || '';
       schreiben({ acc: m.acc, to: m.from, subject: /^(re|aw):/i.test(m.subject) ? m.subject : 'AW: ' + m.subject, inReplyTo: m.msgId, text: '\n\n\n-------- Ursprüngliche Nachricht --------\nVon: ' + (m.fromName || m.from) + '\nDatum: ' + new Date(m.date).toLocaleString('de-DE') + '\n\n' + t.split('\n').map(l => '> ' + l).join('\n').slice(0, 8000) }); },
     mBuero: d => { const m = M().find(x => x.id === d.id); if (!m || !window.EG) return; m.status = 'buero'; save(); window.EG.neu({ typ: 'mail', titel: m.subject || '(ohne Betreff)', von: m.fromName || m.from, mailId: m.id, personId: m.personId || '' }); toast('Im Büro – du bekommst eine Karte zum Bestätigen'); render(); },
+    mLoeschen: async d => { const m = M().find(x => x.id === d.id); if (!m) return;
+      if (!(await ohFrage('E-Mail löschen? Sie verschwindet nur aus Home Office – im Postfach bleibt sie erhalten.'))) return;
+      await mailEntfernen(m); },
     mIgnor: d => { const m = M().find(x => x.id === d.id); if (m) { m.status = 'ignoriert'; save(); render(); } },
     mAtt: async d => { const f = await fileGet(d.f); if (!f) return toast('Anhang nicht gefunden'); const r = await window.officeHome.openFile(f.name, await f.blob.arrayBuffer()); if (!r.ok) toast('Konnte nicht geöffnet werden'); },
     mKonten: async () => { const K = await konten(true);
