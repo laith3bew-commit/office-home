@@ -145,6 +145,55 @@
   // Nach der Rückkehr aus den Android-Einstellungen Erlaubnis neu lesen
   document.addEventListener('visibilitychange', async () => { if (!document.hidden && UPD.neu && plugin()) { UPD.erlaubnis = (await plugin().darfInstallieren()).erlaubt; updZeigen(); } });
 
+  /* ---------- Tabellen als Karten (Leon) ---------- */
+  // Jede Zelle bekommt die Spaltenüberschrift als data-l; das CSS zeigt hochkant jede Zeile als Karte.
+  function tabellenKarten(root) {
+    for (const t of root.querySelectorAll('table.t:not([data-mob])')) {
+      t.dataset.mob = '1';
+      const rows = [...t.rows]; if (!rows.length) continue;
+      const kopf = rows.find(r => r.querySelector('th')); if (!kopf) continue;
+      kopf.classList.add('mob-kopf');
+      const titel = [...kopf.cells].map(c => c.textContent.trim());
+      // Titelspalte = oben in der Karte (sonst die erste Spalte)
+      let ti = titel.findIndex(x => /^(Titel|Name|Bezeichnung|Anbieter|Vorgang|Betreff|Empfänger|العنوان|الاسم|Title|Name|Provider|Case|Subject)/i.test(x)); if (ti < 0) ti = 0;
+      for (const r of rows) { if (r === kopf) continue; [...r.cells].forEach((c, i) => { if (i === ti) c.classList.add('mob-titel'); else if (titel[i] && !c.hasAttribute('data-l')) c.setAttribute('data-l', titel[i]); }); }
+    }
+  }
+  function tabellenBeobachten() {
+    const main = document.getElementById('main'); if (!main) return;
+    tabellenKarten(main);
+    new MutationObserver(() => tabellenKarten(main)).observe(main, { childList: true, subtree: true });
+    const modal = () => { const m = document.getElementById('modal'); if (m) tabellenKarten(m); };
+    new MutationObserver(modal).observe(document.body, { childList: true });
+  }
+
+  /* ---------- Erinnerungen (Leon: wie am Computer, plus Überblick am Morgen) ---------- */
+  window.ohMobilMorgen = () => {
+    if (typeof calItems !== 'function' || typeof MODE === 'undefined' || MODE !== 'live') return [];
+    const out = [], heute = today();
+    for (let i = 0; i < 7; i++) {
+      const tag = dshift(heute, i), at = new Date(tag + 'T08:00').getTime();
+      const items = calItems(tag, tag, true).filter(x => !x.done && x.kind !== 'zahlung');
+      const ueber = (S.tasks || []).filter(t => !t.done && t.due && t.due < tag).length;
+      if (!items.length && !ueber) continue;
+      const nT = items.filter(x => x.kind === 'termin').length, nF = items.length - nT;
+      const teile = [];
+      if (nT) teile.push(T(`${nT} Termin${nT > 1 ? 'e' : ''}`, `${nT} موعد`, `${nT} appointment${nT > 1 ? 's' : ''}`));
+      if (nF) teile.push(T(`${nF} Frist${nF > 1 ? 'en' : ''}`, `${nF} مهلة`, `${nF} deadline${nF > 1 ? 's' : ''}`));
+      if (ueber) teile.push(T(`${ueber} überfällig`, `${ueber} متأخرة`, `${ueber} overdue`));
+      out.push({ id: 'morgen|' + tag, at, title: T('Heute: ', 'اليوم: ', 'Today: ') + teile.join(', '), body: items.slice(0, 3).map(x => x.title).join(' · '), link: nF || ueber ? '#/tasks' : '#/calendar' });
+    }
+    return out;
+  };
+  function erinnerungenStarten() {
+    if (typeof schedReminders !== 'function') return;
+    let stand = 0;
+    const planen = () => { try { schedReminders(); } catch (e) {} };
+    setTimeout(planen, 4000); setInterval(planen, 30 * 60 * 1000);
+    // nach jedem Sync neu planen (übernommene Daten laufen nicht über save())
+    setInterval(() => { const SY = window.ohSync && window.ohSync._intern.SY; if (SY && SY.zuletzt && SY.zuletzt !== stand) { stand = SY.zuletzt; planen(); } }, 2000);
+  }
+
   function leisteBauen() {
     if (document.getElementById('mobLeiste')) return;
     const n = document.createElement('nav'); n.id = 'mobLeiste'; n.className = 'no-i18n';
@@ -201,7 +250,7 @@
     if (!(await M.gekoppelt())) return schirmZeigen('koppeln');
     const L = await window.officeHome.lizenzStatus();
     if (!L.aktiv) return schirmZeigen('inaktiv', L.fehler);
-    const warten = () => { if (!window.OH_READY || !document.getElementById('main')) return setTimeout(warten, 300); einstellungenNurSync(); leisteBauen(); setTimeout(() => updPruefen(true), 8000); ziehen(); syncZeile(); setInterval(syncZeile, 1500); };
+    const warten = () => { if (!window.OH_READY || !document.getElementById('main')) return setTimeout(warten, 300); einstellungenNurSync(); leisteBauen(); setTimeout(() => updPruefen(true), 8000); tabellenBeobachten(); erinnerungenStarten(); ziehen(); syncZeile(); setInterval(syncZeile, 1500); };
     warten();
   }
   start();

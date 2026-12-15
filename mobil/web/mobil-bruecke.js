@@ -161,11 +161,32 @@
 
   /* ---------- window.officeHome (Teilmenge, gleiche Namen wie preload.js) ---------- */
   const ok = async () => ({ ok: true });
+  /* ---------- Erinnerungen als Android-Benachrichtigungen (Leon: wie am Computer, auch bei geschlossener App) ---------- */
+  const LN = () => window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+  const nid = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 2000000000 + 1; };
+  let lnErlaubt = null, lnPlan = Promise.resolve();
+  function erinnerungenPlanen(liste) {
+    lnPlan = lnPlan.then(async () => {
+      const ln = LN(); if (!ln || !nativ) return { ok: false };
+      if (lnErlaubt === null) { try { let p = await ln.checkPermissions(); if (p.display !== 'granted') p = await ln.requestPermissions(); lnErlaubt = p.display === 'granted'; } catch (e) { lnErlaubt = false; } }
+      if (!lnErlaubt) return { ok: false, erlaubt: false };
+      const jetzt = Date.now(), alle = (liste || []).concat(window.ohMobilMorgen ? window.ohMobilMorgen() : [])
+        .filter(r => r.at > jetzt + 5000).sort((a, b) => a.at - b.at).slice(0, 60);
+      try { const p = await ln.getPending(); if (p.notifications.length) await ln.cancel({ notifications: p.notifications.map(n => ({ id: n.id })) }); } catch (e) {}
+      if (alle.length) await ln.schedule({ notifications: alle.map(r => ({ id: nid(r.id), title: r.title, body: r.body || '', schedule: { at: new Date(r.at), allowWhileIdle: true }, extra: { link: r.link || '#/calendar' } })) });
+      return { ok: true, anzahl: alle.length };
+    }).catch(e => ({ ok: false, message: e.message }));
+    window.ohMobilLetztePlanung = liste; // für Tests
+    return lnPlan;
+  }
+  if (LN() && nativ) try { LN().addListener('localNotificationActionPerformed', a => { const l = a && a.notification && a.notification.extra && a.notification.extra.link; if (l) location.hash = l; }); } catch (e) {}
+
   window.officeHome = {
     mobil: true, plattform: 'android',
     version: async () => VERSION,
     lizenzStatus,
     setLang: ok, setTheme: ok, setAppName: ok,
+    remindSet: liste => erinnerungenPlanen(liste),
     syncStatus: async () => { await bereit; return { an: !!P, hatSchluessel: !!(P && P.syncKey), google: true, appdata: true, mobil: true, pcName: P ? P.pcName : '', geraet: P ? P.geraet : { id: '', name: '' }, zuletzt: (await kv.get('syncZuletzt')) || '' }; },
     syncEin: ok,
     syncHolen: async () => {

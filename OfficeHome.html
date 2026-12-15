@@ -1382,7 +1382,7 @@ VIEWS.dashboard = () => {
   return `
   <div class="head"><div class="grow"><h1>Übersicht</h1><p class="sub" style="margin:0">${fmtDateLong(today())}${UI.person !== 'all' ? ' · ' + esc(getPerson(UI.person)?.role) : ''}</p></div>
     <button class="btn" data-act="newTask">${icon('plus')}Frist</button><button class="btn" data-act="newCase">${icon('plus')}Vorgang</button><button class="btn" data-act="newDoc">${icon('plus')}Dokument</button><a class="btn pri" href="#/brief/new">${icon('brief')}Brief schreiben</a></div>
-  ${setupMissing ? `<div class="banner blue">${icon('info')}<div><b>Willkommen bei Home Office!</b> Trage zuerst <a href="#/settings">deine eigenen Daten</a> (als Bevollmächtigter) und die <a href="#/persons">Daten deiner Eltern</a> ein – dann werden Briefe automatisch richtig ausgefüllt.<br><a href="#" data-act="setMode" data-id="demo">Oder zuerst im Demo-Modus mit vielen Beispieldaten ausprobieren →</a></div></div>` : ''}
+  ${setupMissing && !MOBIL ? `<div class="banner blue">${icon('info')}<div><b>Willkommen bei Home Office!</b> Trage zuerst <a href="#/settings">deine eigenen Daten</a> (als Bevollmächtigter) und die <a href="#/persons">Daten deiner Eltern</a> ein – dann werden Briefe automatisch richtig ausgefüllt.<br><a href="#" data-act="setMode" data-id="demo">Oder zuerst im Demo-Modus mit vielen Beispieldaten ausprobieren →</a></div></div>` : ''}
   ${overdue.length ? `<div class="banner red">${icon('achtung')}<div><b>${overdue.length} überfällige Frist${overdue.length > 1 ? 'en' : ''}!</b> ${overdue.slice(0, 3).map(i => esc(i.title)).join(' · ')}</div></div>` : ''}
   ${needBackup && !setupMissing ? `<div class="banner amber">${icon('save')}<div>${lb ? 'Letzte Datensicherung am ' + fmtDate(lb) + '.' : 'Noch keine Datensicherung erstellt.'} <a href="#" data-act="backup">Jetzt sichern</a></div></div>` : ''}
   <div class="kpis">
@@ -3923,7 +3923,7 @@ AFTER.calendar = () => { if (gConnected() && (!calCfg().gLastSync || Date.now() 
 let remTimer = null;
 function remSoon(){ clearTimeout(remTimer); remTimer = setTimeout(() => { schedReminders(); if (gConnected() && (S.events || []).some(e => e.gDirty)) gSyncSoon(); }, 2500); }
 function schedReminders(){
-  if (!DESKTOP || !window.officeHome.remindSet) return;
+  if (!(DESKTOP || MOBIL) || !window.officeHome.remindSet) return;
   if (MODE === 'demo') return window.officeHome.remindSet([]);
   const now = Date.now(), lim = now + 40 * 86400000, out = [];
   for (const it of calItems(today(), dshift(today(), 40), true)) {

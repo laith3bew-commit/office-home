@@ -63,3 +63,24 @@ html.mobsperre #mobLeiste{display:none!important}
 .mob-balken{height:6px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:8px}
 .mob-balken>i{display:block;height:100%;background:var(--accent2);transition:width .2s}
 .mob-set>.card{margin-top:14px}
+
+/* Tabellen als Karten, Zeilen umbrechen (Handy und Tablet hochkant) */
+@media (max-width:899px),(orientation:portrait){
+  html.mobil .card:has(> table.t), html.mobil .card table.t{overflow:visible}
+  html.mobil table.t, html.mobil table.t tbody{display:block;width:100%;border:0}
+  html.mobil table.t tr.mob-kopf{display:none}
+  html.mobil table.t tr{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:16px;padding:10px 14px;margin:0 0 10px;background:var(--card,transparent)}
+  html.mobil table.t td{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:3px 0;border:0;text-align:end !important;min-height:0;white-space:normal}
+  html.mobil table.t td::before{content:attr(data-l);color:var(--muted);font-size:12px;text-align:start;flex:0 0 auto;max-width:45%}
+  html.mobil table.t td.mob-titel{order:-1;font-weight:600;font-size:15px;justify-content:flex-start;text-align:start !important;padding-bottom:6px}
+  html.mobil table.t td.mob-titel::before{display:none}
+  html.mobil table.t td:empty{display:none}
+  html.mobil table.t td:not([data-l]):not(.mob-titel){justify-content:flex-end}
+  html.mobil .card table.t tr{background:transparent}
+  /* Listen-Zeilen (Fristen u. a.): Titel ganze Breite, Rest darunter */
+  html.mobil .list .row{flex-wrap:wrap;row-gap:6px}
+  html.mobil .list .row > .grow{flex:1 1 calc(100% - 44px)}
+  html.mobil .list .row .ttl.trunc{white-space:normal;overflow:visible}
+  html.mobil .list .row > .badge, html.mobil .list .row > .small{margin-inline-start:34px}
+  html.mobil .list .row > .btn.sm{margin-inline-start:auto}
+}
