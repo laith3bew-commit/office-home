@@ -4055,7 +4055,7 @@ AFTER.calendar = () => { if (gConnected() && (!calCfg().gLastSync || Date.now() 
 
 // ---------- Erinnerungen ----------
 let remTimer = null;
-function remSoon(){ clearTimeout(remTimer); remTimer = setTimeout(() => { schedReminders(); if (gConnected() && ((S.events || []).some(e => e.gDirty) || (S.dpSchichten || []).some(e => e.gDirty) || (S.dpGDel || []).length)) gSyncSoon(); }, 2500); }
+function remSoon(){ clearTimeout(remTimer); remTimer = setTimeout(() => { schedReminders(); if (gConnected() && ((S.events || []).some(e => e.gDirty) || (S.dpSchichten || []).some(e => e.gDirty) || (S.dpGDel || []).length || gTasksOffen())) gSyncSoon(); }, 2500); }
 function schedReminders(){
   if (!(DESKTOP || MOBIL) || !window.officeHome.remindSet) return;
   if (MODE === 'demo') return window.officeHome.remindSet([]);
@@ -4103,6 +4103,31 @@ function gTimes(g){
   const s = new Date(g.start.dateTime), en = new Date((g.end && g.end.dateTime) || g.start.dateTime);
   return {date:isoDate(s), time:hhmm(s), duration:Math.max(15, Math.round((en - s) / 60000)) || 60};
 }
+// Aufgaben/Fristen mit Fälligkeit → ganztägige Termine im Google-Zielkalender (nur in diese Richtung).
+// Zuordnung je Gerät in S.gTasks = {Aufgaben-ID: {g: Google-ID, h: Prüfwert}} (wird nicht synchronisiert).
+function gTaskBody(t){
+  const p = getPerson(t.personId);
+  return {summary:'✓ ' + t.title + (p ? ' (' + p.role + ')' : ''), description:[t.notes, p ? 'Für: ' + p.role : '', 'Aufgabe aus Home Office'].filter(Boolean).join('\n\n'),
+    start:{date:t.due}, end:{date:dshift(t.due, 1)}, transparency:'transparent', status:'confirmed',
+    extendedProperties:{private:{ohTask:t.id, ohPerson:t.personId || ''}}, reminders:{useDefault:false, overrides:[]}};
+}
+const gTaskWuensche = () => new Map((S.tasks || []).filter(t => t.due && !t.done && /^\d{4}-\d{2}-\d{2}$/.test(t.due)).map(t => { const b = gTaskBody(t); return [t.id, {b, h:JSON.stringify(b)}]; }));
+function gTasksOffen(){
+  const m = S.gTasks || {}, w = gTaskWuensche();
+  for (const [id, x] of w) if (!m[id] || m[id].h !== x.h) return true;
+  return Object.keys(m).some(id => !w.has(id));
+}
+async function gTasksSync(){
+  S.gTasks = S.gTasks || {}; const w = gTaskWuensche(), weg = r => r.ok || /404|410|not ?found|gone|deleted/i.test(r.message || '');
+  for (const id of Object.keys(S.gTasks)) if (!w.has(id)) { const r = await window.officeHome.gDelete(S.gTasks[id].g); if (weg(r)) delete S.gTasks[id]; }
+  for (const [id, x] of w) {
+    const alt = S.gTasks[id]; if (alt && alt.h === x.h) continue;
+    let r = await window.officeHome.gUpsert(x.b, alt ? alt.g : null);
+    if (!r.ok && alt && /not found|404|notFound/i.test(r.message || '')) r = await window.officeHome.gUpsert(x.b, null);
+    if (!r.ok) throw new Error(r.message);
+    S.gTasks[id] = {g:r.id, h:x.h};
+  }
+}
 let gTimer = null;
 function gSyncSoon(){ clearTimeout(gTimer); gTimer = setTimeout(() => gSync(false), 15000); }
 async function gSync(manual){
@@ -4118,6 +4143,8 @@ async function gSync(manual){
       if (!r.ok) throw new Error(r.message);
       e.googleId = r.id; e.gUpdated = r.updated; e.gDirty = false;
     }
+    await gTasksSync();
+    const taskIds = new Set(Object.values(S.gTasks || {}).map(x => x.g));
     const from = dshift(today(), -60), to = dshift(today(), 400);
     const r = await window.officeHome.gList(new Date(from + 'T00:00').toISOString(), new Date(to + 'T23:59').toISOString());
     if (!r.ok) throw new Error(r.message);
@@ -4125,6 +4152,7 @@ async function gSync(manual){
     for (const g of r.items) {
       if (g.status === 'cancelled' || !g.start) continue; seen.add(g.id);
       const priv = (g.extendedProperties && g.extendedProperties.private) || {};
+      if (priv.ohTask || taskIds.has(g.id)) continue; // eigene Aufgaben-Einträge nicht als Termine zurückholen
       const e = S.events.find(x => x.googleId === g.id) || (priv.ohId && getEvent(priv.ohId));
       const tm = gTimes(g);
       if (e) {

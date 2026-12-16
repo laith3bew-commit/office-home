@@ -9,7 +9,7 @@
   const OH = window.officeHome;
   if (!OH || !OH.syncStatus) return;
   const T = (de, ar, en) => window.ohTx ? window.ohTx(de, ar, en) : de;
-  const NUR_HIER = new Set(['mitteilungen', 'demoGedaechtnis', 'eingangStand', 'neuErinnert']);          // bleiben auf diesem Gerät
+  const NUR_HIER = new Set(['mitteilungen', 'demoGedaechtnis', 'eingangStand', 'neuErinnert', 'gTasks', 'dpGKalDel']);          // bleiben auf diesem Gerät
   const NUR_HIER_SET = new Set(['memory', 'mcp', 'scan', 'setup', 'cal', 'lastBackup']);                 // Einstellungen, die vom Gerät abhängen
   const SY = { st: null, lok: null, laeuft: false, nochmal: false, fehler: '', schritt: '', geraete: null, tTrack: null, tSync: null, zuletzt: 0 };
 
@@ -588,6 +588,9 @@
     if (SY.st && SY.st.an) { geraeteLaden(); planen(3000); }
     setInterval(() => synchronisieren(), 5 * 60000);
     window.addEventListener('focus', () => { if (Date.now() - SY.zuletzt > 60000) planen(800); });
+    // iPhone/Android: Apps werden beim Wegwischen angehalten, „focus“ kommt dort oft nicht. Beim Verlassen sofort senden,
+    // beim Zurückkommen abgleichen – sonst bleibt eine eben eingetragene Änderung auf dem Handy liegen.
+    document.addEventListener('visibilitychange', () => { if (!SY.st || !SY.st.an) return; if (document.hidden) { if (SY.st.mobil) planen(0); } else if (Date.now() - SY.zuletzt > 30000) planen(800); });
     // Stand neu lesen, wenn die Einstellungen geöffnet werden (z. B. nach dem Neu-Verbinden mit Google – sonst bleibt „Ein“ gesperrt)
     window.addEventListener('hashchange', () => { if (/^#\/settings/.test(location.hash)) statusLaden(); });
     window.addEventListener('focus', () => { if (/^#\/settings/.test(location.hash)) statusLaden(); });

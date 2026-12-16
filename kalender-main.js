@@ -309,6 +309,8 @@ Zahlen mit Punkt als Dezimaltrenner, ohne Tausenderpunkte und ohne Währung.`;
       }
       if (art === 'upsert') { const j = a.id ? await gApi('PATCH', evDp(a.cal, a.id), a.ev) : await gApi('POST', evDp(a.cal), a.ev); return { ok: true, id: j.id, updated: j.updated }; }
       if (art === 'loeschen') { await gApi('DELETE', evDp(a.cal, a.id)); return { ok: true }; }
+      // Überzähligen Dienstplan-Kalender löschen (nur von Home Office angelegte Kalender – Scope calendar.app.created)
+      if (art === 'kalLoeschen') { if (a.cal === 'primary') return { ok: false, message: 'Ungültiger Kalender.' }; await gApi('DELETE', '/calendars/' + encodeURIComponent(a.cal)); return { ok: true }; }
       return { ok: false, message: 'Unbekannte Aktion.' };
     } catch (err) {
       const m = errText(err);

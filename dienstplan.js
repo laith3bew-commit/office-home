@@ -56,9 +56,42 @@
     });
   }
   // Kalender je Person (+ „Ich“, falls es kein eigenes Profil gibt) – feste IDs, damit PC und Handy dasselbe anlegen
+  // Kalender „Ich“ (dpk_ich, angelegt bevor es ein eigenes Profil gab) mit dem Kalender des eigenen Profils zusammenführen.
+  // Sonst gibt es zwei Kalender „Ich“ – auch in Google („Dienstplan – Ich“ doppelt). Schichten gehen nicht verloren,
+  // doppelte (gleicher Tag, gleiche Vorlage, gleiche Zeit) fallen weg; der überzählige Google-Kalender wird gelöscht.
+  function ichZusammen() {
+    const ich = S.persons.find(p => p.self), alt = kal('dpk_ich'); if (!ich || !alt) return false;
+    const zielId = 'dpk_' + ich.id; let ziel = kal(zielId);
+    if (!ziel) { ziel = { id: zielId, personId: ich.id, name: '', farbe: '', gCalId: '', gTeilen: [] }; L('dpKalender').push(ziel); vorlagenAnlegen(ziel); }
+    const vMap = {};
+    for (const v of L('dpVorlagen').filter(v => v.kalId === 'dpk_ich')) {
+      const neuId = v.id.startsWith('dpv_dpk_ich_') ? 'dpv_' + zielId + '_' + v.id.slice(12) : '';
+      if (neuId && vorlage(neuId)) vMap[v.id] = neuId; else { v.kalId = zielId; vMap[v.id] = v.id; }
+    }
+    S.dpVorlagen = L('dpVorlagen').filter(v => v.kalId !== 'dpk_ich');
+    const gUebernehmen = !!alt.gCalId && !ziel.gCalId;
+    if (gUebernehmen) { ziel.gCalId = alt.gCalId; ziel.gTeilen = alt.gTeilen || []; ziel.gFehler = ''; }
+    else if (alt.gCalId && alt.gCalId !== ziel.gCalId) L('dpGKalDel').push(alt.gCalId);
+    for (const s of L('dpSchichten')) if (s.kalId === zielId && !s.gId && ziel.gCalId) s.gDirty = true;
+    const schl = s => s.datum + '|' + (s.vorlageId || s.titel || '') + '|' + (s.beginn || '');
+    const belegt = new Set(L('dpSchichten').filter(s => s.kalId === zielId).map(schl));
+    S.dpSchichten = L('dpSchichten').filter(s => {
+      if (s.kalId !== 'dpk_ich') return true;
+      s.vorlageId = vMap[s.vorlageId] || s.vorlageId;
+      if (belegt.has(schl(s))) { if (gUebernehmen && s.gId) L('dpGDel').push({ id: uid(), cal: ziel.gCalId, gid: s.gId }); return false; }
+      belegt.add(schl(s)); s.kalId = zielId; s.upd = jetzt();
+      if (!gUebernehmen) { s.gId = ''; s.gUpdated = ''; s.gDirty = !!ziel.gCalId; }
+      return true;
+    });
+    if (!ziel.farbe && alt.farbe) ziel.farbe = alt.farbe;
+    if (!ziel.name && alt.name) ziel.name = alt.name;
+    S.dpKalender = L('dpKalender').filter(k => k.id !== 'dpk_ich');
+    const u = ui(); if (u.kal) uiSetzen({ kal: [...new Set(u.kal.map(id => id === 'dpk_ich' ? zielId : id))] });
+    return true;
+  }
   function sicherstellen() {
     if (window.OH_GERAET) return false; // Handy mit Profil: Kalender und Vorlagen kommen nur vom Computer
-    let neu = false;
+    let neu = MODE === 'live' && !(window.officeHome && window.officeHome.mobil) && ichZusammen();
     const ich = S.persons.find(p => p.self);
     const soll = [...(ich ? [] : [{ id: 'dpk_ich', personId: '' }]), ...S.persons.map(p => ({ id: 'dpk_' + p.id, personId: p.id }))];
     for (const x of soll) if (!kal(x.id)) { const k = { id: x.id, personId: x.personId, name: '', farbe: '', gCalId: '', gTeilen: [] }; L('dpKalender').push(k); vorlagenAnlegen(k); neu = true; }
@@ -331,6 +364,7 @@
     if (!gBereit() || DP.gBusy) return;
     DP.gBusy = true; DP.gMsg = ''; let geaendertG = false;
     try {
+      for (const cal of [...L('dpGKalDel')]) { const r = await gDp('kalLoeschen', { cal }); if (r.ok || r.nichtDa) { S.dpGKalDel = L('dpGKalDel').filter(c => c !== cal); geaendertG = true; } }
       for (const x of [...L('dpGDel')]) { const r = await gDp('loeschen', { cal: x.cal, id: x.gid }); if (r.ok || r.nichtDa) { S.dpGDel = L('dpGDel').filter(y => y.id !== x.id); geaendertG = true; } }
       const von = dshift(today(), -60), bis = dshift(today(), 400);
       for (const k of L('dpKalender').filter(k => k.gCalId)) {
@@ -366,7 +400,7 @@
   }
   window.dpGSync = dpGSync;
   // Änderungen vom Handy kommen per Synchronisation herein (ohne save) → regelmäßig nachsehen und zu Google schicken
-  setInterval(() => { if (gBereit() && (L('dpSchichten').some(s => s.gDirty && kal(s.kalId) && kal(s.kalId).gCalId) || L('dpGDel').length)) dpGSync(false); }, 60000);
+  setInterval(() => { if (gBereit() && (L('dpSchichten').some(s => s.gDirty && kal(s.kalId) && kal(s.kalId).gCalId) || L('dpGDel').length || L('dpGKalDel').length)) dpGSync(false); }, 60000);
 
   /* ---------- Demo: zwei Monate Beispielschichten ---------- */
   function demoSchichten() {
