@@ -358,9 +358,41 @@
     let bmp = await createImageBitmap(datei);
     const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
     let c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    try { const q = typeof detectQuad === 'function' ? detectQuad(c) : null; if (q && typeof warp === 'function') c = warp(c, q); } catch (e) {}
-    const s = { id: scId(), roh: c, rot: 0, mode: 'dok', url: '' }; await seiteZeichnen(s); return s;
+    let q = null; try { q = typeof detectQuad === 'function' ? detectQuad(c) : null; } catch (e) {}
+    const s = { id: scId(), orig: c, quad: q, roh: c, rot: 0, mode: 'farbdok', url: '' }; zuschneiden(s); await seiteZeichnen(s); return s;
   }
+  function zuschneiden(s) { s.roh = s.orig; try { if (s.quad && typeof warp === 'function') s.roh = warp(s.orig, s.quad); } catch (e) { s.roh = s.orig; } }
+  const ganz = c => [[0, 0], [c.width, 0], [c.width, c.height], [0, c.height]];
+  // Ecken-Editor (2.24.2): automatisch erkannte Ecken als Rahmen, mit dem Finger verschiebbar
+  function ecken(s) {
+    return new Promise(fertig => {
+      const c = s.orig; let q = (s.quad || ganz(c)).map(p => p.slice());
+      const bg = document.createElement('div'); bg.id = 'mobEcken'; bg.className = 'mob-ecken no-i18n';
+      bg.innerHTML = `<div class="mob-eckenkopf"><b>${T('Ecken prüfen', 'تأكد من الزوايا', 'Check corners')}</b><span class="small">${T('Ziehe die Punkte auf die Ecken des Blattes.', 'اسحب النقاط على زوايا الورقة.', 'Drag the dots onto the corners of the sheet.')}</span></div>
+        <div class="mob-eckenbild"><canvas></canvas><svg></svg></div>
+        <div class="mob-eckenknoepfe"><button class="btn sm" data-e="auto">${T('Automatisch', 'تلقائي', 'Automatic')}</button><button class="btn sm" data-e="ganz">${T('Ganzes Bild', 'الصورة كاملة', 'Whole image')}</button>
+          <button class="btn sm" data-e="nein">${T('Abbrechen', 'إلغاء', 'Cancel')}</button><button class="btn pri sm" data-e="ok">${T('Übernehmen', 'تمام', 'Apply')}</button></div>`;
+      document.body.appendChild(bg);
+      const box = bg.querySelector('.mob-eckenbild'), cv = bg.querySelector('canvas'), svg = bg.querySelector('svg');
+      const maxW = Math.min(window.innerWidth - 24, 900), maxH = window.innerHeight - 190, k0 = Math.min(maxW / c.width, maxH / c.height);
+      cv.width = Math.round(c.width * k0); cv.height = Math.round(c.height * k0); cv.getContext('2d').drawImage(c, 0, 0, cv.width, cv.height);
+      box.style.width = cv.width + 'px'; box.style.height = cv.height + 'px'; svg.setAttribute('viewBox', `0 0 ${cv.width} ${cv.height}`);
+      const zeichnen = () => { const P = q.map(p => [p[0] * k0, p[1] * k0]);
+        svg.innerHTML = `<polygon points="${P.map(p => p.join(',')).join(' ')}" class="mob-eckenrahmen"/>` + P.map((p, i) => `<circle data-i="${i}" cx="${p[0]}" cy="${p[1]}" r="16" class="mob-eckenpunkt"/>`).join(''); };
+      zeichnen(); let zug = -1;
+      svg.addEventListener('pointerdown', ev => { const t = ev.target.closest('circle'); if (!t) return; zug = Number(t.dataset.i); svg.setPointerCapture(ev.pointerId); try { if (window.ohBewegung) window.ohBewegung.vibrieren(8, ev); } catch (x) {} });
+      svg.addEventListener('pointermove', ev => { if (zug < 0) return; const r = svg.getBoundingClientRect();
+        q[zug] = [Math.max(0, Math.min(c.width, (ev.clientX - r.left) / k0)), Math.max(0, Math.min(c.height, (ev.clientY - r.top) / k0))]; zeichnen(); });
+      const los = () => { zug = -1; }; svg.addEventListener('pointerup', los); svg.addEventListener('pointercancel', los);
+      bg.addEventListener('click', ev => { const b = ev.target.closest('[data-e]'); if (!b) return; const a = b.dataset.e;
+        if (a === 'auto') { let n = null; try { n = detectQuad(c); } catch (x) {} if (n) { q = n; zeichnen(); } else if (typeof toast === 'function') toast(T('Keine Blattkanten erkannt – bitte von Hand ziehen.', 'ما لقينا حواف الورقة – اسحبها بإيدك.', 'No sheet edges found – please drag by hand.')); return; }
+        if (a === 'ganz') { q = ganz(c); zeichnen(); return; }
+        if (a === 'ok') { const g = ganz(c), voll = q.every((p, i) => Math.abs(p[0] - g[i][0]) < 3 && Math.abs(p[1] - g[i][1]) < 3); s.quad = voll ? null : q; zuschneiden(s); }
+        bg.remove(); fertig(a === 'ok'); });
+    });
+  }
+  const MODI = ['farbdok', 'dok', 'farbe'];
+  const modusName = m => m === 'farbdok' ? T('Dokument', 'مستند', 'Document') : m === 'dok' ? T('S/W', 'أبيض/أسود', 'B/W') : T('Original', 'أصلي', 'Original');
   function seiteFertig(s, max) {
     let c = document.createElement('canvas'); c.width = s.roh.width; c.height = s.roh.height; c.getContext('2d').drawImage(s.roh, 0, 0);
     if (typeof enhance === 'function') c = enhance(c, s.mode); if (typeof rotate === 'function') c = rotate(c, s.rot);
@@ -399,7 +431,8 @@
         <label class="btn">${ic('upload')}${T('Aus der Galerie', 'من المعرض', 'From gallery')}<input type="file" accept="image/*" multiple data-ms="galerie" hidden></label></div>
       ${SC.seiten.length ? `<div class="mob-seiten">${SC.seiten.map((x, i) => `<div class="mob-seite"><img src="${x.url}" alt=""><div class="mob-seitebar"><span class="small">${i + 1}</span>
         <button class="btn ghost sm" data-ms="drehen" data-i="${i}" title="${T('Drehen', 'دوّر', 'Rotate')}">${ic('drehen')}</button>
-        <button class="btn ghost sm" data-ms="modus" data-i="${i}" title="${T('Farbe / Dokument', 'ألوان / مستند', 'Colour / document')}">${x.mode === 'dok' ? T('S/W', 'أبيض/أسود', 'B/W') : T('Farbe', 'ألوان', 'Colour')}</button>
+        <button class="btn ghost sm" data-ms="ecken" data-i="${i}" title="${T('Ecken', 'الزوايا', 'Corners')}">${ic('scanner')}</button>
+        <button class="btn ghost sm" data-ms="modus" data-i="${i}" title="${T('Dokument / S/W / Original', 'مستند / أبيض وأسود / أصلي', 'Document / B/W / Original')}">${modusName(x.mode)}</button>
         <button class="btn ghost sm" data-ms="weg" data-i="${i}" title="${T('Seite entfernen', 'شيل الصفحة', 'Remove page')}">${ic('loeschen')}</button></div></div>`).join('')}</div>
       <div class="card"><div class="fld"><label>${T('Titel (freiwillig)', 'العنوان (اختياري)', 'Title (optional)')}</label><input id="msTitel" maxlength="60" value="${e(SC.titel)}" placeholder="${T('z. B. Brief Krankenkasse', 'مثلاً رسالة التأمين الصحي', 'e.g. health insurance letter')}"></div>
         <div class="fld"><label>${T('Person', 'الشخص', 'Person')}</label><select id="msPerson"><option value="">—</option>${pers.map(p => `<option value="${e(p.id)}" ${SC.person === p.id ? 'selected' : ''}>${e(pName(p))}</option>`).join('')}</select></div>
@@ -416,29 +449,35 @@
     document.addEventListener('change', async ev => {
       const inp = ev.target.closest('input[data-ms]'); if (!inp || !inp.files || !inp.files.length) return;
       const h = typeof ladeStart === 'function' ? ladeStart('Seite wird verarbeitet …', 'عم نجهّز الصفحة …', 'Processing page …') : null;
-      try { for (const f of inp.files) SC.seiten.push(await seiteVerarbeiten(f)); } catch (x) { if (typeof toast === 'function') toast(T('Foto konnte nicht gelesen werden.', 'ما قدرنا نقرا الصورة.', 'The photo could not be read.')); }
-      if (h) h.ende(true); inp.value = ''; try { render(); } catch (x) {}
+      const neu = [];
+      try { for (const f of inp.files) { const s = await seiteVerarbeiten(f); SC.seiten.push(s); neu.push(s); } } catch (x) { if (typeof toast === 'function') toast(T('Foto konnte nicht gelesen werden.', 'ما قدرنا نقرا الصورة.', 'The photo could not be read.')); }
+      if (h) h.ende(true); inp.value = '';
+      if (inp.dataset.ms === 'foto' && neu.length === 1) { if (await ecken(neu[0])) await seiteZeichnen(neu[0]); }
+      try { render(); } catch (x) {}
     });
     document.addEventListener('click', async ev => {
       const b = ev.target.closest('button[data-ms]'); if (!b) return;
       const a = b.dataset.ms, s = SC.seiten[Number(b.dataset.i)];
       if (a === 'drehen' && s) { s.rot = (s.rot + 90) % 360; await seiteZeichnen(s); return render(); }
-      if (a === 'modus' && s) { s.mode = s.mode === 'dok' ? 'farbe' : 'dok'; await seiteZeichnen(s); return render(); }
+      if (a === 'modus' && s) { s.mode = MODI[(MODI.indexOf(s.mode) + 1) % MODI.length]; await seiteZeichnen(s); return render(); }
+      if (a === 'ecken' && s) { if (await ecken(s)) { await seiteZeichnen(s); render(); } return; }
       if (a === 'weg' && s) { SC.seiten.splice(Number(b.dataset.i), 1); return render(); }
       if (a === 'senden' && SC.seiten.length && !SC.sendet) {
         SC.sendet = true; render();
-        const h = typeof ladeStart === 'function' ? ladeStart('Sende an den Computer …', 'عم نبعت عالكمبيوتر …', 'Sending to the computer …') : null;
+        const h = window.ohLade ? window.ohLade.start('Upload …') : null; // auf dem Handy bewusst die große Welle (ladeStart ruht dort) let tick = null;
         try {
           const bilder = [];
-          for (const [i, x] of SC.seiten.entries()) { if (h) h.prozent(i / (SC.seiten.length + 1)); const c = seiteFertig(x, 2200); const bl = await new Promise(rs => c.toBlob(rs, 'image/jpeg', x.mode === 'farbe' ? 0.85 : 0.8)); bilder.push({ u8: new Uint8Array(await bl.arrayBuffer()), w: c.width, h: c.height }); }
+          for (const [i, x] of SC.seiten.entries()) { if (h) h.prozent(0.45 * i / SC.seiten.length); await new Promise(r => setTimeout(r, 30)); const c = seiteFertig(x, 2480); const bl = await new Promise(rs => c.toBlob(rs, 'image/jpeg', x.mode === 'dok' ? 0.82 : 0.9)); bilder.push({ u8: new Uint8Array(await bl.arrayBuffer()), w: c.width, h: c.height }); }
+          if (h) { h.prozent(0.5); let p = 0.5; tick = setInterval(() => { p = Math.min(0.95, p + (0.95 - p) * 0.08); h.prozent(p); }, 250); }
           const pers = (S.persons || []).find(q => q.id === SC.person), heute = typeof today === 'function' ? today() : new Date().toISOString().slice(0, 10);
           const pdf = pdfAusJpegs(bilder, SC.titel);
           const r = await window.officeHome.scanSenden({ titel: SC.titel.trim(), person: pName(pers), personId: pers ? pers.id : '', datum: heute, seiten: bilder.length, von: (window.ohSync && window.ohSync._intern.SY.st || {}).geraet ? window.ohSync._intern.SY.st.geraet.name : '' }, pdf);
+          clearInterval(tick);
           if (!r.ok) throw new Error(r.message);
-          if (h) h.ende(true);
+          if (h) { h.prozent(1); await new Promise(r2 => setTimeout(r2, 350)); h.ende(true); }
           SC.seiten = []; SC.titel = ''; if (typeof toast === 'function') toast(T('Gesendet – der Computer holt den Scan beim nächsten Abgleich ab.', 'انبعت – الكمبيوتر بياخد المسح بالتزامن الجاي.', 'Sent – the computer picks up the scan at the next sync.'));
           try { if (window.ohBewegung) window.ohBewegung.vibrieren(30); } catch (x) {}
-        } catch (x) { if (h) h.ende(false); if (typeof ohHinweis === 'function') ohHinweis(T('Senden fehlgeschlagen: ', 'ما زبط الإرسال: ', 'Sending failed: ') + (x.message || x)); }
+        } catch (x) { clearInterval(tick); if (h) h.ende(false); if (typeof ohHinweis === 'function') ohHinweis(T('Senden fehlgeschlagen: ', 'ما زبط الإرسال: ', 'Sending failed: ') + (x.message || x)); }
         SC.sendet = false; render();
       }
     });

@@ -303,6 +303,7 @@
       b.title = x.name.replace(/\.pdf$/i, ''); b.phoneBatch = ''; b.open = false; b.ordnerPfad = x.pfad;
       const p = (S.persons || []).find(q => q.id === x.meta.personId); if (p) b.personId = p.id;
       const g = (SY.geraete || []).find(q => q.id === x.geraet);
+      try { if (window.Notification && !MOBIL) new Notification(T('Scan vom Handy angekommen', 'وصل مسح من الموبايل', 'Scan from phone arrived'), { body: b.title + ' – ' + r.ziel }); } catch (x) {}
       if (window.ohMelden) window.ohMelden({ typ: 'system', title: T('Scan vom Handy: ', 'مسح من الموبايل: ', 'Scan from phone: ') + b.title, lines: [T('Gespeichert in ', 'انحفظ بـ ', 'Saved in ') + r.ziel, g ? T('Von ', 'من ', 'From ') + g.name : ''].filter(Boolean), link: '#/scan', key: 'scan-handy-' + x.name });
     }
     save();

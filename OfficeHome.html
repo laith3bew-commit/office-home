@@ -793,6 +793,13 @@ html[dir=rtl] .app.sidemini .sidetog svg{transform:scaleX(-1) rotate(180deg)}
 .notice .nh{display:flex;gap:9px;align-items:center} .notice .nh b{flex:1} .notice .nx{border:0;background:none;color:inherit;cursor:pointer;opacity:.7;padding:2px}
 .notice ul{margin:8px 0 0;padding-left:30px;font-size:12.5px;line-height:1.5;color:#C9D3DE} .notice .na{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .notice .na .btn{background:transparent;color:var(--brand-ink);border-color:rgba(169,184,202,.45)}
+.scanset .fld{margin:0;padding:14px 0;border-top:1px solid var(--line)}
+.scanset h3+.fld{border-top:0;padding-top:4px}
+.scanset .fld:last-child{padding-bottom:2px}
+.scanset .fld>label{display:block;margin-bottom:8px}
+.scanset .hint{display:block;margin-top:8px;line-height:1.45}
+.scanpfadzeile{display:flex;gap:8px;align-items:center}
+.scanpfad{flex:1;min-width:0;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb, var(--ink) 4%, transparent)}
 </style>
 <link rel="stylesheet" href="glas.css">
 <script src="glas.js"></script>
@@ -3709,6 +3716,7 @@ function warp(bmp, q){
 // „Dokument“: Beleuchtung ausgleichen (Hintergrund schätzen), dann Kontrast – Ergebnis wie vom Flachbettscanner
 function enhance(c, mode){
   if (mode === 'farbe') return c;
+  if (mode === 'farbdok') return enhanceFarbdok(c);
   const w = c.width, h = c.height, x = c.getContext('2d', {willReadFrequently:true}), id = x.getImageData(0, 0, w, h), d = id.data;
   let bg = null;
   if (mode === 'dok') { const sw = Math.max(4, Math.round(w / 28)), sh = Math.max(4, Math.round(h / 28)), small = canvasOf(sw, sh), sx = small.getContext('2d');
@@ -3719,6 +3727,19 @@ function enhance(c, mode){
     if (bg) { const b = Math.max(40, bg[i] * 0.299 + bg[i + 1] * 0.587 + bg[i + 2] * 0.114); v = Math.min(255, v / b * 255);
       v = Math.max(0, Math.min(255, (v - 70) * 255 / 165)); v = 255 * Math.pow(v / 255, 1.35); if (v > 232) v = 255; }
     d[i] = d[i + 1] = d[i + 2] = v; }
+  x.putImageData(id, 0, 0); return c;
+}
+// Farb-Dokument (2.24.2, Handy-Scanner): Beleuchtung je Farbkanal ausgleichen → Papier weiß, Schrift kräftig, Farben (Stempel, Unterschrift) bleiben
+function enhanceFarbdok(c){
+  const w = c.width, h = c.height, x = c.getContext('2d', {willReadFrequently:true}), id = x.getImageData(0, 0, w, h), d = id.data;
+  const sw = Math.max(4, Math.round(w / 28)), sh = Math.max(4, Math.round(h / 28)), small = canvasOf(sw, sh), sx = small.getContext('2d');
+  sx.imageSmoothingQuality = 'high'; sx.drawImage(c, 0, 0, sw, sh); sx.filter = 'blur(2px)'; sx.drawImage(small, 0, 0);
+  const big = canvasOf(w, h), bx = big.getContext('2d', {willReadFrequently:true}); bx.imageSmoothingQuality = 'high'; bx.drawImage(small, 0, 0, w, h); const bg = bx.getImageData(0, 0, w, h).data;
+  for (let i = 0; i < d.length; i += 4) {
+    let hell = 0;
+    for (let k = 0; k < 3; k++) { let v = Math.min(255, d[i + k] / Math.max(40, bg[i + k]) * 255); v = Math.max(0, Math.min(255, (v - 40) * 255 / 200)); v = 255 * Math.pow(v / 255, 1.25); d[i + k] = v; hell += v; }
+    if (hell > 3 * 236 && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) < 24) d[i] = d[i + 1] = d[i + 2] = 255; // Papier rein weiß
+  }
   x.putImageData(id, 0, 0); return c;
 }
 function rotate(c, deg){
@@ -3816,13 +3837,13 @@ VIEWS.scan = () => {
       <div style="flex:1;min-width:200px"><h3 style="margin-top:0">${icon('phone')}Handy verbinden</h3><ol class="small" style="padding-left:18px;margin:0 0 8px"><li>Handy im <b>selben WLAN</b> wie dieser PC.</li><li>QR-Code mit der Handy-Kamera scannen.</li><li>Seiten fotografieren → „Fertig“.</li></ol>
       <div class="small muted" style="word-break:break-all">${esc(P.url)}</div><div class="small muted" style="margin-top:6px">Fragt Windows beim ersten Mal nach der Firewall: „Private Netzwerke“ erlauben. Die Verbindung endet nach 30 Minuten ohne Nutzung.</div>
       <button class="btn sm" style="margin-top:8px" data-act="scanPhoneStop">${icon('schliessen')}Verbindung beenden</button></div></div>` : ''}
-    <div class="card"><h3>${icon('ordner-auge')}Einstellungen</h3>
+    <div class="card scanset"><h3>${icon('ordner-auge')}Einstellungen</h3>
       <div class="fld"><label>Neue Seiten verarbeiten als</label><select data-chg="scanMode">${optHTML(SCAN_MODES, c.mode)}</select></div>
       <div class="fld"><label>Überwachter Ordner (z. B. Scan-Ordner des Druckers oder OneDrive)</label>
-        <div style="display:flex;gap:6px;align-items:center"><span class="small trunc" style="flex:1">${c.watchDir ? esc(c.watchDir) : '<span class="muted">aus</span>'}</span><button class="btn sm" data-act="scanWatchPick">${icon('ordner-auge')}Ordner wählen</button>${c.watchDir ? '<button class="btn sm" data-act="scanWatchOff">Aus</button>' : ''}</div>
+        <div class="scanpfadzeile"><span class="small trunc scanpfad">${c.watchDir ? esc(c.watchDir) : '<span class="muted">aus</span>'}</span><button class="btn sm" data-act="scanWatchPick">${icon('ordner-auge')}Ordner wählen</button>${c.watchDir ? '<button class="btn sm" data-act="scanWatchOff">Aus</button>' : ''}</div>
         <span class="hint">Neue PDFs/Fotos dort kommen automatisch hierher und werden danach in den Unterordner „importiert“ verschoben.</span></div>
       ${window.officeHome && window.officeHome.scanZiel ? `<div class="fld"><label>Scans aus der Handy-App speichern in</label>
-        <div style="display:flex;gap:6px;align-items:center"><span class="small trunc" style="flex:1" id="scanZielPfad">…</span><button class="btn sm" data-act="scanZielPick">${icon('ordner-auge')}Ordner wählen</button></div>
+        <div class="scanpfadzeile"><span class="small trunc scanpfad" id="scanZielPfad">…</span><button class="btn sm" data-act="scanZielPick">${icon('ordner-auge')}Ordner wählen</button></div>
         <span class="hint">Mit der Handy-App gescannte Briefe kommen über dein Google Drive als PDF in diesen Ordner – auch wenn du nicht zu Hause bist. Zusätzlich erscheinen sie hier im Scanner.</span></div>` : ''}</div>
   </div>
   <div id="scanDrop" class="dropzone">Dateien (Fotos oder PDF) hierher ziehen</div>
