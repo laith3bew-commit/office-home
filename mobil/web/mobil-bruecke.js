@@ -13,8 +13,11 @@
   if (!nativ && !TEST && !web) return;
   // Kopplungs-Link vom Computer: …/#k=<iv|tag|daten>.<schlüssel>. Sofort aus der Adresse nehmen (die Oberfläche nutzt den Anker für Seiten).
   let linkCode = null;
-  { const m = /^#k=([A-Za-z0-9_-]{40,})\.([A-Za-z0-9_-]{40,})$/.exec(location.hash || ''); if (m) { linkCode = { daten: m[1], key: m[2] }; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } }
   const standalone = () => !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+  // Anker bleibt in Safari stehen: „Zum Home-Bildschirm“ übernimmt die aktuelle Adresse, und die Home-Bildschirm-App
+  // hat eigenen Speicher (eine Kopplung in Safari gilt dort nicht). Entfernt wird er nur in der Home-Bildschirm-App.
+  const ankerWeg = () => { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} };
+  { const m = /^#k=([A-Za-z0-9_-]{40,})\.([A-Za-z0-9_-]{40,})$/.exec(location.hash || ''); if (m) { linkCode = { daten: m[1], key: m[2] }; if (standalone()) ankerWeg(); } }
   document.documentElement.classList.add('mobil'); if (web) document.documentElement.classList.add('ios');
   const VERSION = window.OH_MOBIL_VERSION || '0.0.0';
   const API = TEST || 'https://www.googleapis.com';
