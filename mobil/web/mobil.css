@@ -30,6 +30,8 @@ html.mobsperre #mobLeiste{display:none!important}
   html.mobil .mainwrap{height:100vh;height:100dvh}
   html.mobil main{padding:16px 14px calc(96px + env(safe-area-inset-bottom))}
   html.mobil .top{padding:10px 14px;gap:8px}
+  /* iPhone-Web-App (black-translucent): Inhalt reicht bis unter Uhr/Akku → Kopfleiste unter die Statusleiste schieben */
+  html.mobil .top{padding-top:max(10px,env(safe-area-inset-top))}
   html.mobil .top{flex-wrap:wrap}
   html.mobil .top .pills{flex:1 1 0;min-width:0;overflow-x:auto;scrollbar-width:none;flex-wrap:nowrap}
   html.mobil .top .pills::-webkit-scrollbar{display:none}
@@ -38,6 +40,7 @@ html.mobsperre #mobLeiste{display:none!important}
   html.mobil h1{font-size:26px}
   html.mobil .card{padding:14px;border-radius:var(--radius-sm)}
   html.mobil .modal{width:100vw!important;max-width:100vw;max-height:100dvh;border-radius:0;margin:0}
+  html.mobil .modal{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
   html.mobil .modal-bg{align-items:stretch}
   #mobLeiste{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:900;padding:6px 6px calc(6px + env(safe-area-inset-bottom));
     background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line)}

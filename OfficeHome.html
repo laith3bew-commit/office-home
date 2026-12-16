@@ -709,6 +709,25 @@ html[dir=rtl] .cmdq{align-self:flex-start;border-radius:14px 14px 14px 4px}
 .report .rleg{font-size:8.5pt;color:#555;display:flex;gap:2mm;align-items:center} .report .rleg span{display:inline-block;width:3mm;height:3mm;border-radius:.6mm}
 .report .rsig{margin-top:14mm;display:grid;grid-template-columns:1fr 1fr;gap:20mm;font-size:9pt;break-inside:avoid}
 .report .rsig div{border-top:.6pt solid #000;padding-top:1.5mm}
+/* Dienstplan als PDF (dienstplan-pdf.js) */
+.dpfmodal{width:min(1040px,100%)}
+.dpfkoerper{display:grid;grid-template-columns:minmax(300px,1fr) minmax(280px,1.05fr);gap:18px;padding:4px 22px 8px;overflow:auto}
+.dpfwahl{display:flex;flex-direction:column;gap:8px;min-width:0}
+.dpfsegs{align-self:flex-start;flex-wrap:wrap}
+.dpfgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.dpfgrid label,.dpfort{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.dpfabschn{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent2);margin-top:6px;font-weight:600}
+.dpfvs,.dpfchs{display:flex;flex-wrap:wrap;gap:6px 14px}
+.dpfv{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+.dpfv i{width:10px;height:10px;border-radius:50%;background:var(--c,var(--muted))}
+.dpfch{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+#dpfKopf{width:100%;resize:vertical;font:inherit}
+.dpfvorschau{display:flex;flex-direction:column;gap:6px;min-width:0}
+.dpfbild{background:var(--hover);border-radius:14px;min-height:320px;display:grid;place-items:center;padding:10px;overflow:auto}
+.dpfbild canvas{width:100%;height:auto;background:#fff;box-shadow:0 4px 18px rgba(11,18,32,.18);border-radius:2px}
+.dpfhinweis{margin:0}
+.dpfmodal [hidden]{display:none!important}
+@media (max-width:760px){.dpfkoerper{grid-template-columns:1fr;padding:4px 14px 8px}.dpfbild{min-height:220px}}
 #print-root{display:none}
 @media print{
   @page{size:A4;margin:15mm 0 18mm 0}
@@ -4129,12 +4148,12 @@ async function gTasksSync(){
   }
 }
 let gTimer = null;
-function gSyncSoon(){ clearTimeout(gTimer); gTimer = setTimeout(() => gSync(false), 15000); }
+function gSyncSoon(){ clearTimeout(gTimer); gTimer = setTimeout(() => gSync(false), 3000); }
 async function gSync(manual){
   if (!gConnected() || GS.busy) return;
-  GS.busy = true; GS.msg = ''; calChipUpd();
+  GS.busy = true; const msgVor = GS.msg; GS.msg = ''; calChipUpd(); let vorher = '';
   try {
-    S.events = S.events || []; S.gDeleted = S.gDeleted || [];
+    S.events = S.events || []; S.gDeleted = S.gDeleted || []; vorher = JSON.stringify(S.events);
     for (const gid of [...S.gDeleted]) { const r = await window.officeHome.gDelete(gid); if (r.ok) S.gDeleted = S.gDeleted.filter(x => x !== gid); }
     for (const e of S.events.filter(x => x.gDirty)) {
       let r = await window.officeHome.gUpsert(gEventBody(e), e.googleId || null);
@@ -4166,7 +4185,8 @@ async function gSync(manual){
     if (window.dpGSync) window.dpGSync(false); // Dienstplan-Kalender (dienstplan.js)
     if (manual) toast('Google Kalender abgeglichen');
   } catch (err) { GS.msg = err.message; if (manual) alert('Abgleich mit Google fehlgeschlagen: ' + err.message); await gRefreshStatus(); }
-  finally { GS.busy = false; if (parseHash().route === 'calendar') render(); else calChipUpd(); }
+  // Abgleich läuft jede Minute: Seite nur neu zeichnen, wenn sich etwas geändert hat (sonst springt die Ansicht)
+  finally { GS.busy = false; const anders = manual || GS.msg !== msgVor || JSON.stringify(S.events || []) !== vorher; if (parseHash().route === 'calendar' && anders) render(); else calChipUpd(); }
 }
 function calChipUpd(){ const c = $('.gchip'); if (c) c.outerHTML = gChipHTML(); }
 
@@ -4381,7 +4401,7 @@ async function initKalender(){
   try { BG = await window.officeHome.bgGet(); } catch (e) {}
   window.officeHome.onOpenCal(() => { location.hash = '#/calendar'; });
   schedReminders(); setInterval(schedReminders, 30 * 60 * 1000);
-  setTimeout(async () => { try { if (await gKalAuto()) return; } catch (e) {} gSync(false); }, 8000); setInterval(() => gSync(false), 10 * 60 * 1000);
+  setTimeout(async () => { try { if (await gKalAuto()) return; } catch (e) {} gSync(false); }, 8000); setInterval(() => gSync(false), 60 * 1000); // Leon: jede Minute (vorher 10 min)
   if (parseHash().route === 'calendar' || parseHash().route === 'settings') render();
 }
 
@@ -4581,6 +4601,7 @@ function initBuero(){
 <script src="system.js"></script>
 <script src="kontoauszug.js"></script>
 <script src="dienstplan.js"></script>
+<script src="dienstplan-pdf.js"></script>
 <script src="ablage.js"></script>
 <script src="schalter.js"></script>
 <script src="sync.js"></script>

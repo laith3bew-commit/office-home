@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.util.Base64;
 
 import androidx.core.content.FileProvider;
 
@@ -28,6 +29,9 @@ import java.net.URL;
  *  - abbrechen() bricht einen laufenden Download ab (laden() endet dann mit Code ABGEBROCHEN).
  *  - oeffnen() öffnet die heruntergeladene Datei in der Android-Installation (Antippen auf ✓).
  *  - installieren({url}) = laden + oeffnen (Weg bis 2.22, bleibt erhalten).
+ *
+ * Ab 2.26: teilen({name, daten (Base64), typ}) legt die Datei in cache/teilen/ und öffnet das Android-Teilen-Fenster
+ * (z. B. Dienstplan-PDF, Stundennachweis).
  */
 @CapacitorPlugin(name = "AppUpdate")
 public class AppUpdatePlugin extends Plugin {
@@ -176,6 +180,35 @@ public class AppUpdatePlugin extends Plugin {
             throw e;
         } finally {
             if (c != null) c.disconnect();
+        }
+    }
+
+    @PluginMethod
+    public void teilen(PluginCall call) {
+        String name = call.getString("name", "datei.pdf");
+        String daten = call.getString("daten", "");
+        String typ = call.getString("typ", "application/pdf");
+        try {
+            String sauber = name.replaceAll("[\\\\/:*?\"<>|]", "").trim();
+            if (sauber.isEmpty()) sauber = "datei.pdf";
+            File ordner = new File(getContext().getCacheDir(), "teilen");
+            if (!ordner.exists() && !ordner.mkdirs()) throw new Exception("Ordner fehlt");
+            File[] alt = ordner.listFiles();
+            if (alt != null) for (File f : alt) f.delete();
+            File ziel = new File(ordner, sauber);
+            try (FileOutputStream out = new FileOutputStream(ziel)) { out.write(Base64.decode(daten, Base64.DEFAULT)); }
+            Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", ziel);
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType(typ);
+            i.putExtra(Intent.EXTRA_STREAM, uri);
+            i.putExtra(Intent.EXTRA_SUBJECT, sauber);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent wahl = Intent.createChooser(i, sauber);
+            wahl.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            getContext().startActivity(wahl);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Teilen nicht möglich: " + e.getMessage());
         }
     }
 

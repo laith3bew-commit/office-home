@@ -1,7 +1,7 @@
 {
   "name": "office-home",
   "productName": "Office Home",
-  "version": "2.25.1",
+  "version": "2.26.0",
   "description": "Home Office – Familienbüro für Bevollmächtigte (offline)",
   "author": "Leon",
   "private": true,
@@ -33,6 +33,7 @@
       "farbrad.js",
       "kontoauszug.js",
       "dienstplan.js",
+      "dienstplan-pdf.js",
       "ablage.js",
       "schalter.js",
       "sync.js",

@@ -204,7 +204,10 @@ Zahlen mit Punkt als Dezimaltrenner, ohne Tausenderpunkte und ohne Währung.`;
   });
   ipcMain.handle('oh:gDisconnect', async () => {
     const c = gClient();
-    if (c.refresh) { try { await fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(c.refresh), { method: 'POST' }); } catch (e) {} }
+    // Kein Widerruf bei Google mehr (Leon 16.12.2026): Ein Widerruf macht die ganze Freigabe ungültig – auch die Anmeldungen der
+    // gekoppelten Handys/iPhones (gleiche Client-ID, gleiches Konto). Dann musste nach jedem „Trennen und neu verbinden“ jedes Gerät
+    // neu gekoppelt werden. Der PC vergisst den Zugang nur; ganz entziehen: myaccount.google.com → Sicherheit → Drittanbieter-Apps.
+    void c;
     setSecret('gRefresh', ''); gToken = null; const p = readJson('oh-prefs.json', {}); delete p.gEmail; delete p.gScope; writeJson('oh-prefs.json', p);
     return { ok: true };
   });

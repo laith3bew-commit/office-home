@@ -94,7 +94,8 @@
     let neu = MODE === 'live' && !(window.officeHome && window.officeHome.mobil) && ichZusammen();
     const ich = S.persons.find(p => p.self);
     const soll = [...(ich ? [] : [{ id: 'dpk_ich', personId: '' }]), ...S.persons.map(p => ({ id: 'dpk_' + p.id, personId: p.id }))];
-    for (const x of soll) if (!kal(x.id)) { const k = { id: x.id, personId: x.personId, name: '', farbe: '', gCalId: '', gTeilen: [] }; L('dpKalender').push(k); vorlagenAnlegen(k); neu = true; }
+    const weg = new Set(L('dpKalWeg').map(x => x.id));
+    for (const x of soll) if (!kal(x.id) && !weg.has(x.id)) { const k = { id: x.id, personId: x.personId, name: '', farbe: '', gCalId: '', gTeilen: [] }; L('dpKalender').push(k); vorlagenAnlegen(k); neu = true; }
     for (const k of L('dpKalender')) if (!vorlagenVon(k.id).length && !k.leer) { vorlagenAnlegen(k); neu = true; }
     if (MODE === 'demo' && !L('dpSchichten').length) { demoSchichten(); neu = true; }
     if (neu) save();
@@ -102,6 +103,8 @@
   }
   const eigenerKal = () => { const ich = S.persons.find(p => p.self); return kal(ich ? 'dpk_' + ich.id : 'dpk_ich') || L('dpKalender')[0]; };
   const sichtbar = () => { const u = ui(); const ids = (u.kal || []).filter(id => kal(id)); if (ids.length) return ids; const k = eigenerKal(); return k ? [k.id] : []; };
+  // Für dienstplan-pdf.js (Export): Zugriff auf Kalender, Vorlagen und Anzeige
+  window.ohDP = { L, kal, vorlage, vorlagenVon, kalName, kalFarbe, schichtName, schichtKurz, sichtbar, eigenerKal, cfg, sicherstellen };
   const schichtenAm = (datum, ids) => L('dpSchichten').filter(s => s.datum === datum && ids.includes(s.kalId))
     .sort((a, b) => ids.indexOf(a.kalId) - ids.indexOf(b.kalId) || (a.beginn || '99').localeCompare(b.beginn || '99'));
 
@@ -143,6 +146,7 @@
     h += `<div class="dpleiste"><button class="btn sm${u.an ? ' on' : ''}" data-act="dpAn">${icon('kalender')}${u.an ? T('Dienstplan an', 'الدوام ظاهر', 'Shift plan on') : T('Dienstplan aus', 'الدوام مخفي', 'Shift plan off')}</button>
       ${u.an ? `<span class="dpchips">${chips}</span><span style="flex:1"></span>
       <button class="btn sm${DP.mal ? ' on' : ''}" data-act="dpMalStart">${icon('plus')}${T('Schichten eintragen', 'إدخال شفتات', 'Enter shifts')}</button>
+      <button class="btn sm" data-act="dpPdf">${icon('pdf')}${T('PDF / Stundennachweis', 'PDF / كشف الساعات', 'PDF / timesheet')}</button>
       <a class="btn sm" href="#/dienstplan">${icon('einstellungen')}${T('Vorlagen & Google', 'القوالب وغوغل', 'Templates & Google')}</a>` : ''}</div>`;
     if (DP.mal && u.an) h += malLeisteHTML();
     return h;
@@ -230,12 +234,14 @@
         ${DESKTOP ? `<td class="small">${k.gCalId ? `<span class="badge green">${T('Google verbunden', 'مربوط بغوغل', 'Linked to Google')}</span>${(k.gTeilen || []).length ? ' · ' + esc(k.gTeilen.join(', ')) : ''}` : `<span class="muted">${T('nur Home Office', 'بس Home Office', 'Home Office only')}</span>`}${k.gFehler ? ` <span class="badge red">${esc(k.gFehler)}</span>` : ''}</td>` : ''}
         <td class="act"><button class="btn sm" data-act="dpKalWahl" data-id="${k.id}">${T('Vorlagen', 'القوالب', 'Templates')}</button>
           <button class="btn sm" data-act="dpKalBearb" data-id="${k.id}" title="${T('Bearbeiten', 'تعديل', 'Edit')}">${icon('bearbeiten')}</button>
+          <button class="btn sm" data-act="dpKalWeg" data-id="${k.id}" title="${T('Löschen', 'حذف', 'Delete')}">${icon('loeschen')}</button>
           ${DESKTOP && gOk && !gNeu ? (k.gCalId ? `<button class="btn sm" data-act="dpGTeilen" data-id="${k.id}">${icon('personen')}${T('Teilen', 'مشاركة', 'Share')}</button><button class="btn sm" data-act="dpGQr" data-id="${k.id}">${icon('qr')}QR</button>`
             : `<button class="btn sm" data-act="dpGAnlegen" data-id="${k.id}">${icon('plus')}${T('Google-Kalender anlegen', 'إنشاء كاليندر غوغل', 'Create Google calendar')}</button>`) : ''}</td></tr>`; };
     const vz = v => `<tr><td><span class="dpv mini" style="--c:${esc(v.farbe)};--t:${textFarbe(v.farbe)}"><b>${esc(v.kuerzel)}</b></span> <b>${esc(v.name)}</b></td><td class="small">${esc(ART_L[v.art] || '')}</td>
       <td class="small">${v.beginn ? esc(v.beginn + '–' + v.ende) : T('ganztags', 'طول النهار', 'all day')}${v.pause ? ' · ' + v.pause + ' min' : ''}</td><td class="small">${v.lohn ? esc(String(v.lohn).replace('.', ',')) + ' €/h' : ''}${v.ort ? ' · ' + esc(v.ort) : ''}</td>
       <td class="act"><button class="btn sm" data-act="dpVBearb" data-id="${v.id}">${icon('bearbeiten')}${T('Bearbeiten', 'تعديل', 'Edit')}</button></td></tr>`;
     return `<div class="head"><div class="grow"><h1>${icon('kalender')}${T('Dienstplan', 'الدوام', 'Shift plan')}</h1><p class="sub" style="margin:0">${T('Schichten liegen als Ebene im Kalender. Hier verwaltest du Kalender, Vorlagen und die Verbindung zu Google.', 'الشفتات طبقة بالكاليندر. هون بتدير الكاليندرات والقوالب والربط مع غوغل.', 'Shifts are a layer in the calendar. Manage calendars, templates and the Google link here.')}</p></div>
+      <button class="btn" data-act="dpPdf">${icon('pdf')}${T('PDF / Stundennachweis', 'PDF / كشف الساعات', 'PDF / timesheet')}</button>
       <a class="btn" href="#/calendar">${icon('pfeil-links')}${T('Zum Kalender', 'عالكاليندر', 'To calendar')}</a></div>
       ${DESKTOP && MODE === 'live' ? (!gOk ? `<div class="card dphinweis">${icon('info')}<div>${T('Verbinde Google (Einstellungen → Kalender, Google & KI), dann bekommt jede Person einen eigenen Google-Kalender mit QR-Code für das Handy.', 'اربط غوغل (الإعدادات ← التقويم وغوغل والذكاء)، وبعدها كل شخص بياخد كاليندر غوغل إله مع QR للموبايل.', 'Connect Google (Settings → Calendar, Google & AI); then every person gets their own Google calendar with a QR code for the phone.')}</div><a class="btn sm" href="#/settings?tab=kalender">${T('Einstellungen', 'الإعدادات', 'Settings')}</a></div>`
         : gNeu ? `<div class="card dphinweis warn">${icon('achtung')}<div>${T('Für eigene Dienstplan-Kalender braucht Google eine neue Berechtigung: in den Einstellungen Google einmal trennen und neu verbinden.', 'كرمال كاليندرات الدوام، غوغل بدو صلاحية جديدة: بالإعدادات افصل غوغل ورجاع اربطه مرة وحدة.', 'For your own shift calendars Google needs a new permission: disconnect and reconnect Google once in Settings.')}</div><a class="btn sm" href="#/settings?tab=kalender">${T('Einstellungen', 'الإعدادات', 'Settings')}</a></div>` : '') : ''}
@@ -261,11 +267,32 @@
   ACT.dpKalNeu = () => openForm({ title: T('Weiterer Kalender', 'كاليندر تاني', 'Another calendar'), data: { farbe: '#E58FC0' },
     fields: [{ k: 'name', l: T('Name (z. B. Zweitjob)', 'الاسم (مثلاً شغل تاني)', 'Name (e.g. second job)'), req: 1 }, { k: 'personId', l: T('Gehört zu', 'لمين', 'Belongs to'), t: 'person' }, { k: 'farbe', l: T('Farbe', 'اللون', 'Colour'), t: 'color' }],
     onSave: v => { const k = { id: uid(), personId: v.personId || '', name: v.name, farbe: v.farbe, gCalId: '', gTeilen: [], zusatz: true }; L('dpKalender').push(k); vorlagenAnlegen(k); UI.dpKal = k.id; save(); render(); } });
+  // Kalender löschen (Leon 16.12.2026: mit Schichten, Vorlagen und Google-Kalender; auch vom Handy mit Recht „ändern“).
+  // Grabstein S.dpKalWeg {id, personId, gCalId, at} wird synchronisiert: verhindert das automatische Neuanlegen (dpk_<Person>)
+  // und sagt dem Computer, welchen Google-Kalender er löschen soll (dpGSync → dpGKalDel).
+  function kalEntfernen(k) {
+    if (!k) return;
+    S.dpSchichten = L('dpSchichten').filter(s => s.kalId !== k.id);
+    S.dpVorlagen = L('dpVorlagen').filter(v => v.kalId !== k.id);
+    S.dpKalender = L('dpKalender').filter(x => x.id !== k.id);
+    S.dpKalWeg = L('dpKalWeg').filter(x => x.id !== k.id).concat({ id: k.id, personId: k.personId || '', gCalId: k.gCalId || '', at: jetzt(), gWeg: false });
+    if (UI.dpKal === k.id) UI.dpKal = '';
+    const u = ui(); if (u.kal) uiSetzen({ kal: u.kal.filter(id => id !== k.id) });
+    if (DP.mal && DP.mal.kalId === k.id) DP.mal = null;
+    geaendert(); render();
+    if (gBereit()) setTimeout(() => dpGSync(false), 300);
+  }
+  ACT.dpKalWeg = async d => { const k = kal(d.id); if (!k) return;
+    const n = L('dpSchichten').filter(s => s.kalId === k.id).length;
+    const txt = T(`Kalender „${kalName(k)}“ löschen?`, `حذف كاليندر «${kalName(k)}»؟`, `Delete calendar “${kalName(k)}”?`) + '\n\n'
+      + T(`${n} Schichten und die Vorlagen werden gelöscht`, `رح ينحذف ${n} شفت والقوالب`, `${n} shifts and the templates will be deleted`)
+      + (k.gCalId ? T(', dazu der Google-Kalender „Dienstplan – ' + kalName(k) + '“.', '، ومعهم كاليندر غوغل «Dienstplan – ' + kalName(k) + '».', ', as well as the Google calendar “Dienstplan – ' + kalName(k) + '”.') : '.');
+    if (await ohFrage(txt, { titel: T('Kalender löschen', 'حذف الكاليندر', 'Delete calendar'), ja: 'Löschen', gefahr: true, bestaetigen: 'halten' })) kalEntfernen(k); };
   ACT.dpKalBearb = d => { const k = kal(d.id); if (!k) return;
     openForm({ title: T('Kalender bearbeiten', 'تعديل الكاليندر', 'Edit calendar'), data: { name: k.name || kalName(k), farbe: kalFarbe(k) },
       fields: [{ k: 'name', l: T('Name', 'الاسم', 'Name'), req: 1 }, { k: 'farbe', l: T('Farbe', 'اللون', 'Colour'), t: 'color' }],
       onSave: v => { k.name = v.name; k.farbe = v.farbe; save(); render(); },
-      onDelete: k.zusatz ? async () => { L('dpSchichten').filter(s => s.kalId === k.id).forEach(schichtWeg); S.dpVorlagen = L('dpVorlagen').filter(v => v.kalId !== k.id); S.dpKalender = L('dpKalender').filter(x => x.id !== k.id); UI.dpKal = ''; geaendert(); render(); } : null }); };
+      onDelete: () => kalEntfernen(k) }); };
 
   const ERINNERUNG = [{ v: '', l: T('keine', 'بلا', 'none') }, { v: 30, l: '30 min' }, { v: 60, l: T('1 Stunde', 'ساعة', '1 hour') }, { v: 120, l: T('2 Stunden', 'ساعتين', '2 hours') }, { v: 180, l: T('3 Stunden', '3 ساعات', '3 hours') }, { v: 720, l: T('12 Stunden', '12 ساعة', '12 hours') }, { v: 1440, l: T('1 Tag', 'يوم', '1 day') }];
   function vorlageForm(v, kalId) {
@@ -364,6 +391,7 @@
     if (!gBereit() || DP.gBusy) return;
     DP.gBusy = true; DP.gMsg = ''; let geaendertG = false;
     try {
+      for (const w of L('dpKalWeg')) if (!w.gWeg) { if (w.gCalId && !L('dpGKalDel').includes(w.gCalId) && !L('dpKalender').some(k => k.gCalId === w.gCalId)) L('dpGKalDel').push(w.gCalId); w.gWeg = true; geaendertG = true; }
       for (const cal of [...L('dpGKalDel')]) { const r = await gDp('kalLoeschen', { cal }); if (r.ok || r.nichtDa) { S.dpGKalDel = L('dpGKalDel').filter(c => c !== cal); geaendertG = true; } }
       for (const x of [...L('dpGDel')]) { const r = await gDp('loeschen', { cal: x.cal, id: x.gid }); if (r.ok || r.nichtDa) { S.dpGDel = L('dpGDel').filter(y => y.id !== x.id); geaendertG = true; } }
       const von = dshift(today(), -60), bis = dshift(today(), 400);
@@ -396,11 +424,11 @@
       }
       if (manuell) toast(T('Dienstplan mit Google abgeglichen', 'تزامن الدوام مع غوغل', 'Shift plan synced with Google'));
     } catch (err) { DP.gMsg = String(err.message || err); if (manuell) ohHinweis(T('Abgleich mit Google fehlgeschlagen: ', 'فشل التزامن مع غوغل: ', 'Sync with Google failed: ') + DP.gMsg); }
-    finally { DP.gBusy = false; if (geaendertG) save(); const r = parseHash().route; if (r === 'dienstplan' || (r === 'calendar' && !document.getElementById('modal'))) render(); }
+    finally { DP.gBusy = false; if (geaendertG) save(); const r = parseHash().route; if ((geaendertG || manuell || DP.gMsg) && (r === 'dienstplan' || (r === 'calendar' && !document.getElementById('modal')))) render(); }
   }
   window.dpGSync = dpGSync;
   // Änderungen vom Handy kommen per Synchronisation herein (ohne save) → regelmäßig nachsehen und zu Google schicken
-  setInterval(() => { if (gBereit() && (L('dpSchichten').some(s => s.gDirty && kal(s.kalId) && kal(s.kalId).gCalId) || L('dpGDel').length || L('dpGKalDel').length)) dpGSync(false); }, 60000);
+  setInterval(() => { if (gBereit() && (L('dpSchichten').some(s => s.gDirty && kal(s.kalId) && kal(s.kalId).gCalId) || L('dpGDel').length || L('dpGKalDel').length || L('dpKalWeg').some(w => !w.gWeg))) dpGSync(false); }, 60000);
 
   /* ---------- Demo: zwei Monate Beispielschichten ---------- */
   function demoSchichten() {

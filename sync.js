@@ -49,7 +49,7 @@
     return anders;
   }
   const orgSave = window.save;
-  window.save = function () { const r = orgSave.apply(this, arguments); clearTimeout(SY.tTrack); SY.tTrack = setTimeout(() => { if (verfolgen()) planen(5000); }, 1200); return r; };
+  window.save = function () { const r = orgSave.apply(this, arguments); clearTimeout(SY.tTrack); SY.tTrack = setTimeout(() => { if (verfolgen()) planen(2000); }, 1200); return r; };
 
   /* ---------- Zusammenführen ---------- */
   const titelVon = (k, x) => x ? String(x.title || x.subject || x.betreff || x.name || x.text || x.counterparty || ((x.firstName || '') + ' ' + (x.lastName || '')).trim() || x.role || k).slice(0, 80) : k;
@@ -166,7 +166,7 @@
      und nur Bereiche mit Recht „sehen“ oder „aendern“. Änderungen schreibt das Gerät nach von-<id>.enc ({seq, ops}); der Computer übernimmt
      nur Bereiche mit „aendern“ und nur Einträge des Profils, quittiert die seq und schickt die neue Fassung. */
   const BEREICHE = [
-    ['kalender', ['events'], 'Kalender', 'التقويم', 'Calendar'], ['dienstplan', ['dpKalender', 'dpVorlagen', 'dpSchichten'], 'Dienstplan', 'الدوام', 'Shift plan'],
+    ['kalender', ['events'], 'Kalender', 'التقويم', 'Calendar'], ['dienstplan', ['dpKalender', 'dpVorlagen', 'dpSchichten', 'dpKalWeg'], 'Dienstplan', 'الدوام', 'Shift plan'],
     ['fristen', ['tasks'], 'Fristen & Aufgaben', 'المهل والمهام', 'Deadlines & tasks'], ['vorgaenge', ['cases'], 'Vorgänge', 'الملفات', 'Cases'],
     ['dokumente', ['documents', 'mappen'], 'Dokumente', 'المستندات', 'Documents'], ['briefe', ['letters'], 'Briefe', 'الرسائل', 'Letters'],
     ['finanzen', ['bookings'], 'Finanzen', 'المالية', 'Finances'], ['konten', ['assets'], 'Konten & Vermögen', 'الحسابات والأملاك', 'Accounts & assets'],
@@ -586,7 +586,7 @@
     if (gestartet) return; if (!window.OH_READY || !document.getElementById('bell')) return setTimeout(start, 500); gestartet = true;
     await lokLaden(); await statusLaden();
     if (SY.st && SY.st.an) { geraeteLaden(); planen(3000); }
-    setInterval(() => synchronisieren(), 5 * 60000);
+    setInterval(() => { if (!(SY.st && SY.st.mobil && document.hidden)) synchronisieren(); }, 60000); // Leon 16.12.2026: jede Minute (vorher 5 min); Handy nur, solange die App offen ist
     window.addEventListener('focus', () => { if (Date.now() - SY.zuletzt > 60000) planen(800); });
     // iPhone/Android: Apps werden beim Wegwischen angehalten, „focus“ kommt dort oft nicht. Beim Verlassen sofort senden,
     // beim Zurückkommen abgleichen – sonst bleibt eine eben eingetragene Änderung auf dem Handy liegen.
