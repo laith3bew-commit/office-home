@@ -368,6 +368,9 @@ Object.assign(W, {
   "Glas = durchscheinende Karten mit sanfter Bewegung. Klassisch = das bisherige Aussehen. Daten und Aufbau bleiben gleich.": "زجاجي = بطاقات شفافة مع حركة ناعمة. كلاسيكي = الشكل القديم. البيانات والترتيب بيضلّوا متل ما هنن.",
   "Unschärfe und Bewegung": "التغبيش والحركة",
   "Auf langsamen Computern ausschalten.": "طفّيه عالأجهزة البطيئة.",
+  "Bewegung beim Seitenwechsel": "الحركة عند التنقل بين الصفحات",
+  "Mittel": "متوسطة",
+  "Stark": "قوية",
 });
 /* ---------- Büro (3D): Rollen, Status, Sprechblasen – Namen bleiben deutsch ---------- */
 Object.assign(W, {

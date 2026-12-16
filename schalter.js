@@ -43,6 +43,10 @@
 .ohsw:has(>input:disabled){opacity:.45}
 [dir=rtl] .ohsw{transform:scaleX(-1)}
 .fld.cb .ohsw{margin:0}
+/* Schalter sind höher als die alten Kästchen → Zeilen mit Schalter untereinander brauchen Luft (Leon: „kleben aneinander“) */
+/* nicht in Formular-Rastern (form > …), dort stehen Felder nebeneinander und der Abstand kommt vom Raster */
+:is(.fld.cb,label,div,p):has(>.ohsw):not(form>*)+:is(.fld.cb,label,div,p):has(>.ohsw):not(form>*){margin-top:10px}
+:is(.fld.cb,label):has(>.ohsw){min-height:28px}
 :root[data-glasfx=aus] .ohsw *,:root[data-glasfx=aus] .ohsw *::after{transition-duration:0s!important;transition-delay:0s!important}
 @media (prefers-reduced-motion:reduce){.ohsw *,.ohsw *::after{transition-duration:0s!important;transition-delay:0s!important}}`;
   const st = document.createElement('style'); st.id = 'ohSchalterCss'; st.textContent = css; document.head.appendChild(st);

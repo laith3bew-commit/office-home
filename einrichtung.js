@@ -186,12 +186,13 @@
     if (tour >= 0) { if (RUNDGANG[tour] !== route) return; }
     else if (!erzwingen && (su.hilfe[route] || su.hilfeAus)) return;
     const html = hilfeHTML(route, tour >= 0); if (!html) return;
-    main.insertAdjacentHTML('afterbegin', html);
+    main.insertAdjacentHTML('afterbegin', html); offenFuer = route;
   }
+  let offenFuer = null; // Route, auf der die Hilfe-Karte gerade offen ist (auch per „?“ geöffnet)
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-hilfe]'); if (!b) return;
     const a = b.dataset.hilfe, su = setup(); su.hilfe = su.hilfe || {}; const route = parseHash().route;
-    const box = document.getElementById('ohHilfe'); if (box) box.remove();
+    const box = document.getElementById('ohHilfe'); if (box) box.remove(); offenFuer = null;
     if (a === 'ok' || a === 'zu') { su.hilfe[route] = true; if (tour >= 0 && a === 'zu') tour = -1; save(); return; }
     if (a === 'ende') { tour = -1; su.tour = true; save(); return; }
     if (a === 'weiter' || a === 'zurueck') { su.hilfe[route] = true; tour += a === 'weiter' ? 1 : -1;
@@ -200,10 +201,16 @@
   });
   function rundgang() { tour = 0; location.hash = '#/' + RUNDGANG[0]; setTimeout(() => { if (parseHash().route === RUNDGANG[0]) { const x = document.getElementById('ohHilfe'); if (x) x.remove(); hilfeZeigen(true); } }, 400); }
   window.ohRundgang = rundgang;
-  window.ohHilfe = () => { const x = document.getElementById('ohHilfe'); if (x) x.remove(); else hilfeZeigen(true); };
-  // nach jedem Neuzeichnen von #main prüfen (render wird vom hashchange-Listener direkt aufgerufen)
+  window.ohHilfe = () => { const x = document.getElementById('ohHilfe'); if (x) { x.remove(); offenFuer = null; } else hilfeZeigen(true); };
+  // nach jedem Neuzeichnen von #main prüfen (render wird vom hashchange-Listener direkt aufgerufen).
+  // Sofort (noch vor dem Zeichnen) wieder einsetzen – mit Verzögerung sprang die ganze Seite beim Speichern einer Einstellung hoch und runter.
   const mainEl = document.getElementById('main');
-  if (mainEl) new MutationObserver(() => { if (!document.getElementById('ohHilfe')) setTimeout(() => hilfeZeigen(false), 60); }).observe(mainEl, { childList: true });
+  if (mainEl) new MutationObserver(() => {
+    if (document.getElementById('ohHilfe')) return;
+    const route = parseHash().route;
+    hilfeZeigen(offenFuer === route);
+    if (!document.getElementById('ohHilfe')) offenFuer = null;
+  }).observe(mainEl, { childList: true });
   // „?“-Knopf oben neben der Glocke
   (function hilfeKnopf() {
     const bell = document.getElementById('bell'); if (!bell) return setTimeout(hilfeKnopf, 500);
