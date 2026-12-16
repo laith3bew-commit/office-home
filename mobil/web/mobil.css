@@ -84,3 +84,20 @@ html.mobsperre #mobLeiste{display:none!important}
   html.mobil .list .row > .badge, html.mobil .list .row > .small{margin-inline-start:34px}
   html.mobil .list .row > .btn.sm{margin-inline-start:auto}
 }
+
+/* 2.24: Update auf dem Kopplungsbildschirm (unter „Code scannen“) */
+.mob-koppupd{margin-top:14px;padding-top:12px;border-top:1px solid rgba(169,184,202,.35);text-align:start;font-size:13px}
+.mob-koppupd h3{display:flex;gap:6px;align-items:center;font-size:13px;margin:0 0 4px;text-transform:none;letter-spacing:0}
+.mob-koppupd h3 svg{width:16px;height:16px}
+.mob-koppupd p{margin:4px 0}
+.mob-koppupd .btn{font-size:12px;padding:6px 12px}
+.mob-koppupd .updzeile{display:flex;gap:10px;align-items:center}
+/* 2.24: Scannen */
+.mob-scanknoepfe{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.mob-scanknoepfe .btn{flex:1;justify-content:center;min-height:48px}
+.mob-seiten{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.mob-seite{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.mob-seite img{display:block;width:100%;aspect-ratio:1/1.414;object-fit:contain;background:#fff}
+.mob-seitebar{display:flex;align-items:center;gap:2px;padding:4px 6px}
+.mob-seitebar .small{flex:1}
+.mob-sprache select{width:100%}

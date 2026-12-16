@@ -29,8 +29,10 @@
         <div class="mob-cam" id="mkCam" hidden><video id="mkVid" playsinline muted></video><span class="mob-rahmen"></span></div>
         <p class="mob-msg" id="mkMsg" role="status"></p>
         <button class="mob-btn" data-mk="scan" id="mkScan">${T('Code scannen', 'امسح الكود', 'Scan code')}</button>`}
+      <div class="mob-koppupd" id="mobUpd" data-s="">${updHTML()}</div>
       <p class="mob-fuss">${T('Deine Daten kommen verschlüsselt über dein eigenes Google Drive. Der Tresor bleibt am Computer.', 'بياناتك بتوصل مشفّرة عن طريق Google Drive تبعك. الخزنة بتضل عالكمبيوتر.', 'Your data arrives encrypted via your own Google Drive. The vault stays on the computer.')}</p></div>`;
     document.documentElement.classList.add('mobsperre');
+    if (!UPD.geprueft) setTimeout(() => updPruefen(true), 600);
   }
   const meldung = (t, fehler) => { const m = document.getElementById('mkMsg'); if (m) { m.textContent = t; m.classList.toggle('err', !!fehler); } };
   async function koppelnMit(text) {
@@ -86,7 +88,7 @@
     const g = window.OH_GERAET; if (!g) return 'aendern';
     if (r === 'dashboard' || r === 'settings') return 'aendern';
     if (r === 'persons') return 'sehen';
-    if (r === 'scan') return (g.rechte || {}).dokumente === 'aendern' ? 'aendern' : 'aus';
+    if (r === 'scan') return (g.rechte || {}).scanner === 'aus' ? 'aus' : 'aendern'; // 2.24: Scans gehen als PDF an den Computer, nicht in die Dokumente des Geräts
     const b = ROUTE_BEREICH[r]; return b ? ((g.rechte || {})[b] || 'aus') : 'aus';
   }
   window.ohMobilRecht = recht;
@@ -123,9 +125,19 @@
     VIEWS.settings = () => `<div class="head"><div class="grow"><h1>Einstellungen</h1></div></div>
       <section class="setsec on mob-set" data-sec="sync"><h2>Synchronisation & Geräte</h2>
       <p class="sub small muted">${T('Alle Einstellungen, Daten und Dokumente kommen von deinem Computer. Ändern kannst du sie dort.', 'كل الإعدادات والبيانات والمستندات بتجي من الكمبيوتر تبعك، وبتعدّلها من هناك.', 'All settings, data and documents come from your computer. Change them there.')}</p>
+      <div class="card mob-sprache"><h3>${ic('sprache') || ic('einstellungen')}${T('Sprache', 'اللغة', 'Language')}</h3>
+        <p class="small muted" style="margin-top:0">${T('Die Sprache kommt vom Computer. Hier kannst du sie nur für dieses Gerät ändern.', 'اللغة بتجي من الكمبيوتر. من هون فيك تغيّرها لهالجهاز بس.', 'The language comes from the computer. Here you can change it for this device only.')}</p>
+        <select id="mobSprache">${[['', T('Wie am Computer', 'متل الكمبيوتر', 'Same as computer')], ['de', 'Deutsch'], ['en', 'English'], ['ar', 'العربية']].map(([v, l]) => `<option value="${v}" ${(localStorage.getItem('oh-lang-lokal') || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       ${window.ohSync ? window.ohSync.html() : ''}
       <div class="card" id="mobUpd" data-s="${updSchluessel()}">${updHTML()}</div></section>`;
-    AFTER.settings = () => { if (!UPD.geprueft) updPruefen(); };
+    AFTER.settings = () => {
+      if (!UPD.geprueft) updPruefen();
+      const sel = document.getElementById('mobSprache'); if (sel) sel.addEventListener('change', () => {
+        if (sel.value) { localStorage.setItem('oh-lang-lokal', sel.value); localStorage.setItem('oh-lang', sel.value); }
+        else { localStorage.removeItem('oh-lang-lokal'); const pc = localStorage.getItem('oh-lang-pc'); if (pc) localStorage.setItem('oh-lang', pc); }
+        localStorage.setItem('oh-lang-gewaehlt', '1'); location.reload();
+      });
+    };
     if (/^#\/settings/.test(location.hash)) try { render(); } catch (e) {}
   }
 
@@ -339,12 +351,106 @@
     main.addEventListener('touchend', () => { if (y0 !== null && dy > 80 && window.ohSync) window.ohSync.jetzt(); y0 = null; ind.style.transform = ''; ind.style.opacity = 0; });
   }
 
+  /* ---------- Scannen (2.24, Leon): Seiten fotografieren → ein PDF → über Google Drive an den Computer (Zielordner + Scanner-Stapel) ---------- */
+  const SC = { seiten: [], titel: '', person: '', sendet: false };
+  const scId = () => Math.random().toString(36).slice(2, 10);
+  async function seiteVerarbeiten(datei) {
+    let bmp = await createImageBitmap(datei);
+    const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+    let c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    try { const q = typeof detectQuad === 'function' ? detectQuad(c) : null; if (q && typeof warp === 'function') c = warp(c, q); } catch (e) {}
+    const s = { id: scId(), roh: c, rot: 0, mode: 'dok', url: '' }; await seiteZeichnen(s); return s;
+  }
+  function seiteFertig(s, max) {
+    let c = document.createElement('canvas'); c.width = s.roh.width; c.height = s.roh.height; c.getContext('2d').drawImage(s.roh, 0, 0);
+    if (typeof enhance === 'function') c = enhance(c, s.mode); if (typeof rotate === 'function') c = rotate(c, s.rot);
+    if (max && Math.max(c.width, c.height) > max) { const k = max / Math.max(c.width, c.height), t = document.createElement('canvas'); t.width = Math.round(c.width * k); t.height = Math.round(c.height * k); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); c = t; }
+    return c;
+  }
+  async function seiteZeichnen(s) { s.url = seiteFertig(s, 360).toDataURL('image/jpeg', 0.75); }
+  // Minimaler PDF-Bau ohne Bibliothek: jede Seite A4, JPEG eingebettet (DCTDecode), mittig eingepasst
+  function pdfAusJpegs(bilder, titel) {
+    const teile = [], ofs = []; let n = 0; const A = s => { const u = new TextEncoder().encode(s); teile.push(u); n += u.length; }, B = u => { teile.push(u); n += u.length; };
+    const obj = (i, f) => { ofs[i] = n; A(i + ' 0 obj\n'); f(); A('\nendobj\n'); };
+    const kids = bilder.map((_, i) => (3 + i * 3) + ' 0 R').join(' ');
+    A('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    obj(1, () => A('<< /Type /Catalog /Pages 2 0 R >>'));
+    obj(2, () => A(`<< /Type /Pages /Kids [${kids}] /Count ${bilder.length} >>`));
+    bilder.forEach((b, i) => {
+      const p = 3 + i * 3, W = 595.28, H = 841.89, k = Math.min(W / b.w, H / b.h), w = b.w * k, h = b.h * k, x = (W - w) / 2, y = (H - h) / 2;
+      obj(p, () => A(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im${i} ${p + 1} 0 R >> >> /Contents ${p + 2} 0 R >>`));
+      obj(p + 1, () => { A(`<< /Type /XObject /Subtype /Image /Width ${b.w} /Height ${b.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${b.u8.length} >>\nstream\n`); B(b.u8); A('\nendstream'); });
+      const inhalt = `q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im${i} Do Q`;
+      obj(p + 2, () => A(`<< /Length ${inhalt.length} >>\nstream\n${inhalt}\nendstream`));
+    });
+    const info = 3 + bilder.length * 3, tt = String(titel || 'Scan').replace(/[()\\]/g, ' ').replace(/[^\x20-\x7e]/g, '_');
+    obj(info, () => A(`<< /Title (${tt}) /Producer (Home Office) >>`));
+    const xref = n; A(`xref\n0 ${info + 1}\n0000000000 65535 f \n`); for (let i = 1; i <= info; i++) A(String(ofs[i]).padStart(10, '0') + ' 00000 n \n');
+    A(`trailer\n<< /Size ${info + 1} /Root 1 0 R /Info ${info} 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    const out = new Uint8Array(n); let o = 0; for (const t of teile) { out.set(t, o); o += t.length; } return out;
+  }
+  window.ohMobilPdf = pdfAusJpegs; // für Tests
+  const pName = p => p ? ([p.firstName, p.lastName].filter(Boolean).join(' ') || p.role || '') : '';
+  function scanHTML() {
+    const pers = (S.persons || []), g = window.OH_GERAET, profil = g && g.profil && g.profil !== 'alle' ? g.profil : '';
+    if (!SC.person && profil) SC.person = profil;
+    return `<div class="head"><div class="grow"><h1>${ic('scanner')}${T('Scannen', 'المسح', 'Scan')}</h1><p class="sub" style="margin:0">${T('Fotografiere die Seiten eines Briefs. Daraus wird ein PDF, das über dein Google Drive auf deinem Computer landet – auch wenn du unterwegs bist.', 'صوّر صفحات الرسالة. بيطلع منها PDF وبيوصل عالكمبيوتر تبعك عن طريق Google Drive – حتى لو كنت برّا البيت.', 'Photograph the pages of a letter. They become one PDF that reaches your computer via your Google Drive – even when you are away.')}</p></div></div>
+      <div class="mob-scanknoepfe"><label class="btn pri">${ic('scanner')}${T('Seite fotografieren', 'صوّر صفحة', 'Take photo')}<input type="file" accept="image/*" capture="environment" data-ms="foto" hidden></label>
+        <label class="btn">${ic('upload')}${T('Aus der Galerie', 'من المعرض', 'From gallery')}<input type="file" accept="image/*" multiple data-ms="galerie" hidden></label></div>
+      ${SC.seiten.length ? `<div class="mob-seiten">${SC.seiten.map((x, i) => `<div class="mob-seite"><img src="${x.url}" alt=""><div class="mob-seitebar"><span class="small">${i + 1}</span>
+        <button class="btn ghost sm" data-ms="drehen" data-i="${i}" title="${T('Drehen', 'دوّر', 'Rotate')}">${ic('drehen')}</button>
+        <button class="btn ghost sm" data-ms="modus" data-i="${i}" title="${T('Farbe / Dokument', 'ألوان / مستند', 'Colour / document')}">${x.mode === 'dok' ? T('S/W', 'أبيض/أسود', 'B/W') : T('Farbe', 'ألوان', 'Colour')}</button>
+        <button class="btn ghost sm" data-ms="weg" data-i="${i}" title="${T('Seite entfernen', 'شيل الصفحة', 'Remove page')}">${ic('loeschen')}</button></div></div>`).join('')}</div>
+      <div class="card"><div class="fld"><label>${T('Titel (freiwillig)', 'العنوان (اختياري)', 'Title (optional)')}</label><input id="msTitel" maxlength="60" value="${e(SC.titel)}" placeholder="${T('z. B. Brief Krankenkasse', 'مثلاً رسالة التأمين الصحي', 'e.g. health insurance letter')}"></div>
+        <div class="fld"><label>${T('Person', 'الشخص', 'Person')}</label><select id="msPerson"><option value="">—</option>${pers.map(p => `<option value="${e(p.id)}" ${SC.person === p.id ? 'selected' : ''}>${e(pName(p))}</option>`).join('')}</select></div>
+        <button class="btn pri" data-ms="senden" ${SC.sendet ? 'disabled' : ''} style="width:100%;justify-content:center;margin-top:6px">${ic('update')}${T('An den Computer senden', 'ابعت عالكمبيوتر', 'Send to computer')} (${SC.seiten.length} ${T(SC.seiten.length === 1 ? 'Seite' : 'Seiten', 'صفحة', SC.seiten.length === 1 ? 'page' : 'pages')})</button></div>`
+      : `<div class="empty">${T('Noch keine Seite. Tippe auf „Seite fotografieren“.', 'لسا ما في صفحات. كبوس «صوّر صفحة».', 'No pages yet. Tap “Take photo”.')}</div>`}`;
+  }
+  function scannerSeite() {
+    VIEWS.scan = scanHTML;
+    AFTER.scan = () => {
+      const t = document.getElementById('msTitel'), p = document.getElementById('msPerson');
+      if (t) t.addEventListener('input', () => { SC.titel = t.value; });
+      if (p) p.addEventListener('change', () => { SC.person = p.value; });
+    };
+    document.addEventListener('change', async ev => {
+      const inp = ev.target.closest('input[data-ms]'); if (!inp || !inp.files || !inp.files.length) return;
+      const h = typeof ladeStart === 'function' ? ladeStart('Seite wird verarbeitet …', 'عم نجهّز الصفحة …', 'Processing page …') : null;
+      try { for (const f of inp.files) SC.seiten.push(await seiteVerarbeiten(f)); } catch (x) { if (typeof toast === 'function') toast(T('Foto konnte nicht gelesen werden.', 'ما قدرنا نقرا الصورة.', 'The photo could not be read.')); }
+      if (h) h.ende(true); inp.value = ''; try { render(); } catch (x) {}
+    });
+    document.addEventListener('click', async ev => {
+      const b = ev.target.closest('button[data-ms]'); if (!b) return;
+      const a = b.dataset.ms, s = SC.seiten[Number(b.dataset.i)];
+      if (a === 'drehen' && s) { s.rot = (s.rot + 90) % 360; await seiteZeichnen(s); return render(); }
+      if (a === 'modus' && s) { s.mode = s.mode === 'dok' ? 'farbe' : 'dok'; await seiteZeichnen(s); return render(); }
+      if (a === 'weg' && s) { SC.seiten.splice(Number(b.dataset.i), 1); return render(); }
+      if (a === 'senden' && SC.seiten.length && !SC.sendet) {
+        SC.sendet = true; render();
+        const h = typeof ladeStart === 'function' ? ladeStart('Sende an den Computer …', 'عم نبعت عالكمبيوتر …', 'Sending to the computer …') : null;
+        try {
+          const bilder = [];
+          for (const [i, x] of SC.seiten.entries()) { if (h) h.prozent(i / (SC.seiten.length + 1)); const c = seiteFertig(x, 2200); const bl = await new Promise(rs => c.toBlob(rs, 'image/jpeg', x.mode === 'farbe' ? 0.85 : 0.8)); bilder.push({ u8: new Uint8Array(await bl.arrayBuffer()), w: c.width, h: c.height }); }
+          const pers = (S.persons || []).find(q => q.id === SC.person), heute = typeof today === 'function' ? today() : new Date().toISOString().slice(0, 10);
+          const pdf = pdfAusJpegs(bilder, SC.titel);
+          const r = await window.officeHome.scanSenden({ titel: SC.titel.trim(), person: pName(pers), personId: pers ? pers.id : '', datum: heute, seiten: bilder.length, von: (window.ohSync && window.ohSync._intern.SY.st || {}).geraet ? window.ohSync._intern.SY.st.geraet.name : '' }, pdf);
+          if (!r.ok) throw new Error(r.message);
+          if (h) h.ende(true);
+          SC.seiten = []; SC.titel = ''; if (typeof toast === 'function') toast(T('Gesendet – der Computer holt den Scan beim nächsten Abgleich ab.', 'انبعت – الكمبيوتر بياخد المسح بالتزامن الجاي.', 'Sent – the computer picks up the scan at the next sync.'));
+          try { if (window.ohBewegung) window.ohBewegung.vibrieren(30); } catch (x) {}
+        } catch (x) { if (h) h.ende(false); if (typeof ohHinweis === 'function') ohHinweis(T('Senden fehlgeschlagen: ', 'ما زبط الإرسال: ', 'Sending failed: ') + (x.message || x)); }
+        SC.sendet = false; render();
+      }
+    });
+    if (route() === 'scan') try { render(); } catch (x) {}
+  }
+
   /* ---------- Start ---------- */
   async function start() {
     if (!(await M.gekoppelt())) return schirmZeigen('koppeln');
     const L = await window.officeHome.lizenzStatus();
     if (!L.aktiv) return schirmZeigen('inaktiv', L.fehler);
-    const warten = () => { if (!window.OH_READY || !document.getElementById('main')) return setTimeout(warten, 300); einstellungenNurSync(); leisteBauen(); rechteAnwenden(); setTimeout(() => updPruefen(true), 8000); tabellenBeobachten(); erinnerungenStarten(); ziehen(); syncZeile(); setInterval(syncZeile, 1500); };
+    const warten = () => { if (!window.OH_READY || !document.getElementById('main')) return setTimeout(warten, 300); einstellungenNurSync(); scannerSeite(); leisteBauen(); rechteAnwenden(); setTimeout(() => updPruefen(true), 8000); tabellenBeobachten(); erinnerungenStarten(); ziehen(); syncZeile(); setInterval(syncZeile, 1500); };
     warten();
   }
   start();

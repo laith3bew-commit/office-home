@@ -38,9 +38,20 @@ module.exports = function setupSync({ app, ipcMain, kal, prefsRead, prefsWrite, 
   const geraet = () => { const p = prefsRead(); if (!p.syncGeraet) { p.syncGeraet = 'pc_' + crypto.randomBytes(6).toString('hex'); prefsWrite(p); } return { id: p.syncGeraet, name: os.hostname(), art: 'computer' }; };
 
   // ---------- Drive (appDataFolder) ----------
+  // Vorübergehende Fehler von Google (429, 5xx, Netzwerk) werden mit wachsender Wartezeit wiederholt, statt den ganzen Abgleich abzubrechen.
+  const WARTEN = TEST ? [20, 40, 80] : [1000, 3000, 8000];
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const vorlaeufig = s => s === 429 || s === 500 || s === 502 || s === 503 || s === 504;
   async function df(pfad, opt = {}) {
-    const token = TEST ? 'test' : await kal.gAccess();
-    const r = await fetch(API + pfad, Object.assign({}, opt, { headers: Object.assign({ authorization: 'Bearer ' + token }, opt.headers || {}) }));
+    let r;
+    for (let versuch = 0; ; versuch++) {
+      const token = TEST ? 'test' : await kal.gAccess();
+      try { r = await fetch(API + pfad, Object.assign({}, opt, { headers: Object.assign({ authorization: 'Bearer ' + token }, opt.headers || {}) })); }
+      catch (err) { if (versuch < WARTEN.length) { await pause(WARTEN[versuch]); continue; } throw new Error('Google Drive ist gerade nicht erreichbar (Internet?). Es wird später erneut versucht.'); }
+      if (!vorlaeufig(r.status) || versuch >= WARTEN.length) break;
+      await pause(WARTEN[versuch]);
+    }
+    if (vorlaeufig(r.status)) throw new Error('Google Drive antwortet gerade nicht (Fehler ' + r.status + '). Es wird in einigen Minuten automatisch erneut versucht.');
     if (opt.roh && r.ok) return Buffer.from(await r.arrayBuffer());
     if (r.status === 204) return {};
     const j = await r.json().catch(() => ({}));
@@ -146,13 +157,44 @@ module.exports = function setupSync({ app, ipcMain, kal, prefsRead, prefsWrite, 
       return { ok: true, vorhanden: true, daten: auspacken(await laden(f.id), k).toString('utf8') }; }
     catch (err) { return fehler(err); }
   });
+  // ---------- Scans vom Handy (2.24): scan-<Gerät>-<Zeit>.enc = Länge + Kopf (JSON) + PDF → Zielordner am PC, danach auf Drive löschen ----------
+  const path = require('path'), fs = require('fs');
+  const scanZielStd = () => path.join(app.getPath('documents'), 'Home Office Scans');
+  const scanZiel = () => prefsRead().scanZiel || scanZielStd();
+  const sauber = s => String(s || '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+  ipcMain.handle('oh:scanZiel', () => ({ ok: true, pfad: scanZiel(), standard: !prefsRead().scanZiel }));
+  ipcMain.handle('oh:scanZielWaehlen', async () => {
+    const { dialog } = require('electron');
+    const r = await dialog.showOpenDialog(getWin(), { title: 'Ordner für Handy-Scans', defaultPath: scanZiel(), properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return { ok: false };
+    const p = prefsRead(); p.scanZiel = r.filePaths[0]; prefsWrite(p); return { ok: true, pfad: p.scanZiel };
+  });
+  ipcMain.handle('oh:syncScansHolen', async () => {
+    try {
+      const out = [], ziel = scanZiel();
+      for (const f of await liste()) {
+        const m = /^scan-([A-Za-z0-9_-]{1,60})-(\d+)\.enc$/.exec(f.name); if (!m) continue;
+        let b; try { b = auspacken(await laden(f.id), geraetSchluessel(m[1]) || schluessel()); } catch (err) { continue; } // fremder Schlüssel: liegen lassen
+        const n = b.readUInt32BE(0), meta = JSON.parse(b.subarray(4, 4 + n).toString('utf8')), pdf = b.subarray(4 + n);
+        if (pdf.subarray(0, 4).toString() !== '%PDF') { await loeschen(f.id); continue; }
+        const datum = /^\d{4}-\d{2}-\d{2}$/.test(meta.datum || '') ? meta.datum : new Date(Number(m[2])).toISOString().slice(0, 10);
+        const basis = [datum, sauber(meta.person), sauber(meta.titel) || 'Scan'].filter(Boolean).join('_');
+        fs.mkdirSync(ziel, { recursive: true });
+        let name = basis + '.pdf'; for (let i = 2; fs.existsSync(path.join(ziel, name)); i++) name = basis + ' (' + i + ').pdf';
+        const tmp = path.join(ziel, name + '.teil'); fs.writeFileSync(tmp, pdf); fs.renameSync(tmp, path.join(ziel, name));
+        await loeschen(f.id);
+        out.push({ name, pfad: path.join(ziel, name), meta: Object.assign({}, meta, { datum }), geraet: m[1], pdf });
+      }
+      return { ok: true, scans: out, ziel };
+    } catch (err) { return fehler(err); }
+  });
   ipcMain.handle('oh:syncGeraetSenden', async (e, id, json) => {
     try { const k = gk(id), f = await finde('fuer-' + id + '.enc'); await schreiben('fuer-' + id + '.enc', verpacken(Buffer.from(String(json), 'utf8'), k), f && f.id); return { ok: true }; }
     catch (err) { return fehler(err); }
   });
   ipcMain.handle('oh:syncGeraetAendern', async (e, id, a) => {
     try { const g = await geraeteLesen(), x = g.liste.find(y => y.id === id); if (!x) return { ok: false, message: 'Gerät nicht gefunden.' };
-      if (a && a.profil !== undefined) x.profil = String(a.profil); if (a && a.rechte) x.rechte = a.rechte; x.geaendert = new Date().toISOString();
+      if (a && a.profil !== undefined) x.profil = String(a.profil); if (a && a.rechte) x.rechte = a.rechte; if (a && /^(de|en|ar)$/.test(a.sprache || '')) x.sprache = a.sprache; x.geaendert = new Date().toISOString();
       await geraeteSchreiben(g.f, g.liste); return { ok: true, geraet: x }; }
     catch (err) { return fehler(err); }
   });
@@ -284,12 +326,12 @@ module.exports = function setupSync({ app, ipcMain, kal, prefsRead, prefsWrite, 
       if (!kopp || kopp.anfrage !== an) return { ok: false, message: 'Die Anfrage ist abgelaufen.' };
       const key = crypto.randomBytes(32), g = an.geraet;
       kal.setSecret('geraet:' + g.id, key.toString('base64'));
-      const eintrag = Object.assign({}, g, { seit: new Date().toISOString(), modus: 'geraet', profil: String(a.profil || 'alle'), rechte: a.rechte || {}, schluessel: !!a.schluessel });
+      const eintrag = Object.assign({}, g, { seit: new Date().toISOString(), modus: 'geraet', profil: String(a.profil || 'alle'), rechte: a.rechte || {}, schluessel: !!a.schluessel, sprache: /^(de|en|ar)$/.test(a.sprache || '') ? a.sprache : (p.lang || 'de') });
       const gl = await geraeteLesen(); await geraeteSchreiben(gl.f, gl.liste.filter(x => x.id !== g.id).concat(eintrag));
       for (const n of ['fuer-', 'von-']) { const alt = await finde(n + g.id + '.enc'); if (alt) await loeschen(alt.id); }
       await schreiben('fuer-' + g.id + '.enc', verpacken(Buffer.from(String(a.fuer || '{}'), 'utf8'), key));
       const paket = { v: 2, modus: 'geraet', lizenz: p.lizenz || '', pc: lizenz.geraeteId(), pcName: os.hostname(), geraetKey: key.toString('base64'),
-        google: { id: c.id, secret: c.secret, refresh, email: p.gEmail || '' }, sprache: p.lang || 'de', geraet: eintrag, profil: eintrag.profil, rechte: eintrag.rechte, schluessel: !!a.schluessel };
+        google: { id: c.id, secret: c.secret, refresh, email: p.gEmail || '' }, sprache: eintrag.sprache, geraet: eintrag, profil: eintrag.profil, rechte: eintrag.rechte, schluessel: !!a.schluessel };
       if (a.schluessel) Object.assign(paket, { gemini: s.gemini || '', geminiModell: p.kiModel || '', mail: (p.mail || []).map(m => Object.assign({}, m, { passwort: s['mail:' + m.id] || '' })) });
       const iv = crypto.randomBytes(12), ci = crypto.createCipheriv('aes-256-gcm', kopp.key, iv);
       const ct = Buffer.concat([ci.update(Buffer.from(JSON.stringify(paket), 'utf8')), ci.final()]);

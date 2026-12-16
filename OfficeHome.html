@@ -502,7 +502,7 @@ body.ohsetup-an #cmdOrb{display:none}
 .ohsbox{width:min(780px,100%);max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:22px;box-shadow:0 24px 70px rgba(0,0,0,.35);overflow:hidden}
 .ohskopf{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--line)}
 .ohskopf .grow,.ohsfuss .grow{flex:1}
-.ohslogo{width:30px;height:30px;border-radius:9px;background:var(--ink);color:var(--panel);display:grid;place-items:center;font:700 16px var(--font-head,inherit)}
+.ohslogo{width:30px;height:30px;display:grid;place-items:center;flex:none}.ohslogo svg{display:block}
 .ohsfort{height:4px;background:var(--line)}.ohsfort i{display:block;height:100%;background:var(--accent2,#4F6785);transition:width .3s}
 .ohsinhalt{padding:20px 26px;overflow:auto}
 .ohsinhalt h2{margin:0 0 8px;font-family:var(--font-head,inherit)}
@@ -522,6 +522,11 @@ body.ohsetup-an #cmdOrb{display:none}
 .ohsnutzung{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}@media(max-width:760px){.ohsnutzung{grid-template-columns:1fr}}
 .ohsnutz{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:16px;border:1.5px solid var(--line);border-radius:16px;background:var(--panel2);color:var(--ink);font:inherit;text-align:start;cursor:pointer}
 .ohsnutz:hover{border-color:var(--accent2)}.ohsnutz.an{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}.ohsnutz svg{width:26px;height:26px}.ohsnutz .small{color:var(--muted)}
+.ohsfarbknopf{width:22px;height:22px;flex:none;border-radius:50%;border:2px solid var(--panel);box-shadow:0 0 0 1.5px var(--line);background:var(--c);cursor:pointer;padding:0;transition:transform .15s}
+.ohsfarbknopf:hover,.ohsfarbknopf.an{transform:scale(1.15);box-shadow:0 0 0 2px var(--focus,#A9B8CA)}
+.ohsfarbe{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;padding:10px 12px;margin:-2px 0 4px;border:1px dashed var(--line);border-radius:12px}
+.ohsfarbe .fld{margin:0;flex:1;min-width:240px}
+.ohsadr{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);display:flex}
 .ohsordner{margin-top:14px;padding:12px 14px;border:1px dashed var(--line);border-radius:14px}
 .ohsverb{padding:12px 14px;border:1px solid var(--line);border-radius:14px;margin-bottom:10px}
 .ohsgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0} @media (max-width:700px){.ohsgrid{grid-template-columns:1fr}}
@@ -529,7 +534,15 @@ body.ohsetup-an #cmdOrb{display:none}
 .ohsgwahl:hover{background:var(--hover)} .ohsgwahl.on{border-color:var(--accent2);box-shadow:0 0 0 2px var(--focus)} .ohsgwahl .small{color:var(--muted)}
 .ohsverb .badge{float:inline-end}
 .ohsverb p{margin:6px 0 8px}
-.ohspill{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:940;display:flex;gap:8px;align-items:center;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--ink);color:var(--panel);font:600 14px var(--font,inherit);cursor:pointer;box-shadow:0 8px 30px rgba(0,0,0,.3)}
+.ganl{margin:0 0 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel2,transparent)}
+.ganl>summary{cursor:pointer;list-style:none;display:flex;gap:8px;align-items:center;padding:10px 12px;font-weight:600;font-size:13px}
+.ganl>summary::-webkit-details-marker{display:none}.ganl>summary svg{width:18px;height:18px;flex:none}
+.ganl[open]>summary{border-bottom:1px solid var(--line)}
+.ganl ol{margin:0;padding:10px 14px 4px;padding-inline-start:32px;display:flex;flex-direction:column;gap:9px;font-size:12.5px;line-height:1.5}
+.ganl ol li::marker{font-weight:700;color:var(--accent2,#4F6785)}
+.ganl ol li>div{color:var(--muted)}.ganl ol li>div b{color:var(--ink)}
+.ganl>p{margin:0;padding:4px 14px 12px;color:var(--muted)}
+.ohspill{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:940;display:flex;gap:8px;align-items:center;padding:10px 18px;border-radius:999px;border:1px solid rgba(27,42,68,.25);background:#F4F0E8;color:#1B2A44;font:600 14px var(--font,inherit);cursor:pointer;box-shadow:0 8px 30px rgba(0,0,0,.3)}.ohspill svg{color:#1B2A44;--icon-dot:#4F6785}.ohspill:hover{background:#fff}
 @media (max-width:640px){.ohsform{grid-template-columns:1fr}}
 /* Hilfe je Seite + Rundgang */
 .ohhilfe{border:1px solid color-mix(in srgb,var(--accent2,#4F6785) 45%,var(--line));margin-bottom:14px}
@@ -3766,7 +3779,10 @@ VIEWS.scan = () => {
       <div class="fld"><label>Neue Seiten verarbeiten als</label><select data-chg="scanMode">${optHTML(SCAN_MODES, c.mode)}</select></div>
       <div class="fld"><label>Überwachter Ordner (z. B. Scan-Ordner des Druckers oder OneDrive)</label>
         <div style="display:flex;gap:6px;align-items:center"><span class="small trunc" style="flex:1">${c.watchDir ? esc(c.watchDir) : '<span class="muted">aus</span>'}</span><button class="btn sm" data-act="scanWatchPick">${icon('ordner-auge')}Ordner wählen</button>${c.watchDir ? '<button class="btn sm" data-act="scanWatchOff">Aus</button>' : ''}</div>
-        <span class="hint">Neue PDFs/Fotos dort kommen automatisch hierher und werden danach in den Unterordner „importiert“ verschoben.</span></div></div>
+        <span class="hint">Neue PDFs/Fotos dort kommen automatisch hierher und werden danach in den Unterordner „importiert“ verschoben.</span></div>
+      ${window.officeHome && window.officeHome.scanZiel ? `<div class="fld"><label>Scans aus der Handy-App speichern in</label>
+        <div style="display:flex;gap:6px;align-items:center"><span class="small trunc" style="flex:1" id="scanZielPfad">…</span><button class="btn sm" data-act="scanZielPick">${icon('ordner-auge')}Ordner wählen</button></div>
+        <span class="hint">Mit der Handy-App gescannte Briefe kommen über dein Google Drive als PDF in diesen Ordner – auch wenn du nicht zu Hause bist. Zusätzlich erscheinen sie hier im Scanner.</span></div>` : ''}</div>
   </div>
   <div id="scanDrop" class="dropzone">Dateien (Fotos oder PDF) hierher ziehen</div>
   ${L.length ? L.map(b => `<div class="card scanb"><h3><input class="scantitle" data-scan-title="${b.id}" value="${esc(b.title)}"> <span class="badge">${SCAN_SRC[b.source] || b.source}</span>${b.open ? ' <span class="badge amber">empfängt …</span>' : ''}
@@ -3785,6 +3801,7 @@ VIEWS.scan = () => {
     : '<div class="empty">Noch nichts gescannt. Wähle oben Drucker, Handy oder Dateien.</div>'}`;
 };
 AFTER.scan = () => {
+  if (window.officeHome && window.officeHome.scanZiel) window.officeHome.scanZiel().then(r => { const el = $('#scanZielPfad'); if (el && r.ok) el.textContent = r.pfad; });
   $$('[data-thumb]').forEach(async el => { const [b, pg] = (() => { for (const x of S.scans || []) { const p = x.pages.find(y => y.id === el.dataset.thumb); if (p) return [x, p]; } return []; })();
     if (!pg || pg.kind === 'pdf') return; try { const u = await pageThumb(pg); el.innerHTML = `<img src="${u}">`; } catch (e) { el.innerHTML = '<span class="small" style="color:var(--danger)">Fehler</span>'; } });
   $$('[data-scan-title]').forEach(i => i.addEventListener('change', () => { const b = getScan(i.dataset.scanTitle); if (b) { b.title = i.value.trim() || b.title; save(); } }));
@@ -3819,6 +3836,7 @@ Object.assign(ACT, {
     inp.onchange = () => { const fs = [...inp.files]; inp.multiple = false; scanAddFiles(fs); }; inp.click(); },
   scanWatchPick: async () => { const dir = await window.officeHome.watchPick(); if (!dir) return; const r = await window.officeHome.watchSet(dir); if (!r.ok) return alert(r.message);
     S.settings.scan = Object.assign(scanCfg(), {watchDir:dir}); save(); render(); toast('Ordner wird überwacht'); },
+  scanZielPick: async () => { const r = await window.officeHome.scanZielWaehlen(); if (r.ok) { const el = $('#scanZielPfad'); if (el) el.textContent = r.pfad; toast('Ordner für Handy-Scans gespeichert'); } },
   scanWatchOff: async () => { await window.officeHome.watchSet(''); S.settings.scan = Object.assign(scanCfg(), {watchDir:''}); save(); render(); },
   scanCrop: d => { const [b, pg] = scanPg(d.id); if (pg) scanCropEditor(b, pg); },
   scanRot: d => { const [, pg] = scanPg(d.id); if (pg) { pg.rot = ((pg.rot || 0) + 90) % 360; save(); render(); } },
@@ -4156,11 +4174,6 @@ function noticeCard(title, lines, acts = []){
 let BG = null;
 function calCardHTML(){
   const k = KI.status || {}, g = GS.status || {}, demo = MODE === 'demo';
-  const stepList = ['<a href="https://console.cloud.google.com/" target="_blank">console.cloud.google.com</a> öffnen und ein neues Projekt „Home Office“ anlegen.',
-    '„APIs und Dienste“ → „Bibliothek“ → <b>Google Calendar API</b> und <b>Google Drive API</b> aktivieren (Drive für die Vollmacht-Links).',
-    '„OAuth-Zustimmungsbildschirm“: Nutzertyp <b>Extern</b>, App-Name „Home Office“, deine E-Mail. Danach den Status auf <b>In Produktion</b> setzen (sonst läuft die Anmeldung nach 7 Tagen ab). Die Warnung „App nicht überprüft“ beim Verbinden mit „Erweitert → Weiter“ bestätigen – es ist deine eigene App.',
-    '„Anmeldedaten“ → „Anmeldedaten erstellen“ → <b>OAuth-Client-ID</b>, Anwendungstyp <b>Desktop-App</b>.',
-    'Client-ID und Clientschlüssel unten einfügen und „Mit Google verbinden“ klicken.'];
   return `<h3>${icon('kalender')}Kalender & KI</h3>
   ${demo ? '<div class="banner blue">' + icon('info') + '<div>Im Demo-Modus wird nichts an Google oder die KI geschickt. Für echte Daten oben auf „Live“ umschalten.</div></div>' : ''}
   <div class="grid g2">
@@ -4179,7 +4192,7 @@ function calCardHTML(){
       ${g.connected ? `<p><span class="badge green">verbunden</span> ${esc(g.email || '')} ${g.drive ? '<span class="badge green">Drive</span>' : '<span class="badge amber">ohne Drive</span>'}<br>${g.drive ? '' : '<span class="small">Für Vollmacht-Links: in der Google Cloud Console die <b>Google Drive API</b> aktivieren, dann hier „Trennen“ und neu verbinden.</span><br>'}<span class="small muted">Letzter Abgleich: ${calCfg().gLastSync ? new Date(calCfg().gLastSync).toLocaleString('de-DE') : 'noch nie'}${GS.msg ? ' · Fehler: ' + esc(GS.msg) : ''}</span></p>
         ${gKalWahlHTML(g)}
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="gSyncNow">${icon('update')}Jetzt abgleichen</button><button class="btn dan" data-act="gDisconnect">${icon('schliessen')}Trennen</button></div>`
-      : `${g.hasClient ? '<p><span class="badge">Zugang eingetragen</span></p>' : `<ol class="small" style="padding-left:18px;margin:0 0 10px">${stepList.map(s => `<li style="margin-bottom:4px">${s}</li>`).join('')}</ol>`}
+      : `${g.hasClient ? '<p><span class="badge">Zugang eingetragen</span></p>' : ''}${gAnleitungHTML(!g.hasClient)}
         <div class="modal" style="box-shadow:none;width:100%;max-height:none"><form style="padding:0" onsubmit="return false">
           <div class="fld full"><label>Client-ID</label><input id="gId" placeholder="${g.hasClient ? '(gespeichert – neu eingeben zum Ändern)' : '…apps.googleusercontent.com'}" autocomplete="off"></div>
           <div class="fld full"><label>Clientschlüssel</label><input type="password" id="gSecret" placeholder="${g.hasClient ? '••••••••' : 'GOCSPX-…'}" autocomplete="off"></div></form></div>
@@ -4192,6 +4205,20 @@ function calCardHTML(){
     <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-act="bgSet" data-id="autostart" ${!BG || (BG.tray && BG.autostart) ? 'checked' : ''} ${BG && !BG.tray ? 'disabled' : ''}>Mit Windows starten (unsichtbar)</label></div></div>`;
 }
 function calCardUpd(){ const c = $('#calCard'); if (c) c.innerHTML = calCardHTML(); }
+/* Vollständige Anleitung „Client-ID und Clientschlüssel“ – offen, solange kein Zugang gespeichert ist, sonst eingeklappt */
+function gAnleitungHTML(offen){
+  const L = (url, txt) => `<a href="${url}" target="_blank">${txt || url.replace(/^https:\/\//, '').replace(/\/$/, '')}</a>`;
+  const schritte = [
+    [TL('Kalender anlegen', 'اعمل روزنامة', 'Create a calendar'), TL(`${L('https://calendar.google.com/')} öffnen → links bei „Weitere Kalender“ auf <b>+</b> → „Neuen Kalender erstellen“ → Name <b>Home Office</b>. Home Office wählt ihn später selbst aus.`, `افتح ${L('https://calendar.google.com/')} ← على الجنب جنب «Weitere Kalender» كبوس <b>+</b> ← «Neuen Kalender erstellen» ← الاسم <b>Home Office</b>. البرنامج بيختارها لحالو بعدين.`, `Open ${L('https://calendar.google.com/')} → next to “Other calendars” click <b>+</b> → “Create new calendar” → name <b>Home Office</b>. Home Office picks it automatically later.`)],
+    [TL('Projekt anlegen', 'اعمل مشروع', 'Create a project'), TL(`${L('https://console.cloud.google.com/')} mit <b>demselben</b> Google-Konto öffnen → oben in der Projektauswahl <b>„Neues Projekt“</b> → Name „Home Office“ → Erstellen. Danach oben genau dieses Projekt auswählen.`, `افتح ${L('https://console.cloud.google.com/')} <b>بنفس</b> حساب Google ← من فوق باختيار المشروع <b>«Neues Projekt»</b> ← الاسم «Home Office» ← Erstellen. بعدين اختار هالمشروع من فوق.`, `Open ${L('https://console.cloud.google.com/')} with the <b>same</b> Google account → project picker at the top → <b>“New project”</b> → name “Home Office” → Create. Then select this project at the top.`)],
+    [TL('Zwei Dienste einschalten', 'شغّل خدمتين', 'Enable two APIs'), TL('Menü ☰ → „APIs und Dienste“ → <b>„Bibliothek“</b> → nacheinander suchen und jeweils <b>„Aktivieren“</b>: <b>Google Calendar API</b> und <b>Google Drive API</b> (Drive braucht der Abgleich mit dem Handy und die Vollmacht-Links).', 'القائمة ☰ ← «APIs und Dienste» ← <b>«Bibliothek»</b> ← دوّر على كل وحدة وكبوس <b>«Aktivieren»</b>: <b>Google Calendar API</b> و <b>Google Drive API</b> (الـ Drive لازم للتزامن مع الموبايل ولروابط الوكالة).', 'Menu ☰ → “APIs & Services” → <b>“Library”</b> → search each and click <b>“Enable”</b>: <b>Google Calendar API</b> and <b>Google Drive API</b> (Drive is needed for phone sync and power-of-attorney links).')],
+    [TL('Zustimmungsbildschirm', 'شاشة الموافقة', 'Consent screen'), TL('Menü → „Google Auth Platform“ (bzw. „OAuth-Zustimmungsbildschirm“) → „Jetzt starten“: App-Name <b>Home Office</b>, Support-E-Mail = deine E-Mail → Zielgruppe <b>Extern</b> → Kontakt-E-Mail = deine E-Mail → Erstellen. Danach unter <b>„Zielgruppe“</b> → <b>„App veröffentlichen“</b> → Status <b>„In Produktion“</b> (sonst läuft die Anmeldung nach 7 Tagen ab). Eine Prüfung durch Google ist nicht nötig.', 'القائمة ← «Google Auth Platform» (أو «OAuth-Zustimmungsbildschirm») ← «Jetzt starten»: اسم التطبيق <b>Home Office</b>، إيميل الدعم = إيميلك ← الجمهور <b>Extern</b> ← إيميل التواصل = إيميلك ← Erstellen. بعدين من <b>«Zielgruppe»</b> ← <b>«App veröffentlichen»</b> ← الحالة <b>«In Produktion»</b> (وإلا الربط بيخلص بعد 7 أيام). ما في داعي لمراجعة من Google.', 'Menu → “Google Auth Platform” (or “OAuth consent screen”) → “Get started”: app name <b>Home Office</b>, support e-mail = yours → audience <b>External</b> → contact e-mail = yours → Create. Then under <b>“Audience”</b> → <b>“Publish app”</b> → status <b>“In production”</b> (otherwise sign-in expires after 7 days). No Google review is needed.')],
+    [TL('Zugang erstellen', 'اعمل الـ Client', 'Create the client'), TL('Links <b>„Clients“</b> (bzw. „Anmeldedaten“) → <b>„Client erstellen“</b> → Anwendungstyp <b>„Desktop-App“</b> → Name „Home Office“ → Erstellen. Im Fenster stehen jetzt <b>Client-ID</b> (endet auf „.apps.googleusercontent.com“) und <b>Clientschlüssel</b> (beginnt mit „GOCSPX-“). Beide kopieren – an niemanden schicken.', 'على الجنب <b>«Clients»</b> (أو «Anmeldedaten») ← <b>«Client erstellen»</b> ← نوع التطبيق <b>«Desktop-App»</b> ← الاسم «Home Office» ← Erstellen. بالشبّاك بيطلع <b>Client-ID</b> (آخرو «.apps.googleusercontent.com») و <b>Clientschlüssel</b> (بيبلّش بـ «GOCSPX-»). انسخهن – وما تبعتهن لحدا.', 'On the left <b>“Clients”</b> (or “Credentials”) → <b>“Create client”</b> → application type <b>“Desktop app”</b> → name “Home Office” → Create. The window shows the <b>Client ID</b> (ends in “.apps.googleusercontent.com”) and the <b>Client secret</b> (starts with “GOCSPX-”). Copy both – never send them to anyone.')],
+    [TL('Hier eintragen und verbinden', 'حطّهن هون واربط', 'Paste here and connect'), TL('Beide unten einfügen → <b>„Zugang speichern“</b> → <b>„Mit Google verbinden“</b>. Im Browser mit demselben Konto anmelden. Bei „Google hat diese App nicht überprüft“: <b>„Erweitert“</b> → <b>„Zu Home Office wechseln“</b> (es ist deine eigene App) → <b>alle Häkchen</b> setzen → Weiter. Danach das Browserfenster schließen.', 'حطّهن تحت ← <b>«Zugang speichern»</b> ← <b>«Mit Google verbinden»</b>. بالمتصفح فوت بنفس الحساب. إذا طلع «Google hat diese App nicht überprüft»: <b>«Erweitert»</b> ← <b>«Zu Home Office wechseln»</b> (التطبيق تبعك) ← علّم <b>كل المربعات</b> ← Weiter. بعدين سكّر المتصفح.', 'Paste both below → <b>“Save access”</b> → <b>“Connect with Google”</b>. Sign in with the same account in the browser. At “Google hasn’t verified this app”: <b>“Advanced”</b> → <b>“Go to Home Office”</b> (it is your own app) → tick <b>all boxes</b> → Continue. Then close the browser window.')]];
+  const probleme = TL('<b>Probleme?</b> „Zugriff blockiert“ / „access_denied“ → Status ist noch „Testen“: unter „Zielgruppe“ auf „In Produktion“ stellen. „Google Drive ist noch nicht freigegeben“ → Drive API aktivieren, dann „Trennen“ und neu verbinden. Schon ein Projekt von früher? Dann unter „Clients“ den vorhandenen Client „Home Office“ öffnen; fehlt der Schlüssel, mit „Secret hinzufügen“ einen neuen erzeugen.', '<b>في مشكلة؟</b> «Zugriff blockiert» / «access_denied» ← الحالة لسا «Testen»: من «Zielgruppe» حطها «In Produktion». «Google Drive ist noch nicht freigegeben» ← شغّل Drive API، بعدين «Trennen» واربط من جديد. عندك مشروع من قبل؟ افتح الـ Client «Home Office» من «Clients»، وإذا المفتاح مش ظاهر اعمل واحد جديد بـ «Secret hinzufügen».', '<b>Problems?</b> “Access blocked” / “access_denied” → status is still “Testing”: set it to “In production” under “Audience”. “Google Drive not yet enabled” → enable the Drive API, then “Disconnect” and connect again. Already have a project from before? Open the existing client “Home Office” under “Clients”; if the secret is missing, create a new one with “Add secret”.');
+  return `<details class="ganl no-i18n" ${offen ? 'open' : ''}><summary>${icon('info')}${TL('Anleitung: So bekommst du Client-ID und Clientschlüssel (ca. 10 Minuten, kostenlos)', 'الدليل: كيف بتجيب Client-ID و Clientschlüssel (حوالي 10 دقايق، ببلاش)', 'Guide: how to get the Client ID and Client secret (about 10 minutes, free)')}</summary>
+    <ol>${schritte.map(s => `<li><b>${s[0]}</b><div>${s[1]}</div></li>`).join('')}</ol><p class="small">${probleme}</p></details>`;
+}
 /* Zielkalender in Google: Auswahl (z. B. eigener Kalender „Home Office“). Neu-, Änderungs- und Abholabgleich laufen nur über diesen Kalender. */
 function gKalWahlHTML(g){
   if (!g.liste) return `<p class="small" style="margin:0 0 10px">Kalender: <b>${esc(g.calName || 'Hauptkalender')}</b><br><span class="muted">Um einen anderen Kalender (z. B. „Home Office“) zu wählen: einmal „Trennen“ und neu verbinden.</span></p>`;

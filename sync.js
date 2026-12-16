@@ -111,7 +111,8 @@
   const anzeigeHier = () => { const o = {}; for (const k of ANZ) o[k] = localStorage.getItem(k); return o; };
   function anzeigeUebernehmen(a) {
     if (!a || !SY.st || !SY.st.mobil) return false; let neu = false;
-    for (const k of ANZ) { if (!(k in a)) continue; const v = a[k]; if (localStorage.getItem(k) === v) continue; neu = true; if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }
+    const lokal = localStorage.getItem('oh-lang-lokal'); if ('oh-lang' in a && a['oh-lang']) localStorage.setItem('oh-lang-pc', a['oh-lang']);
+    for (const k of ANZ) { if (!(k in a)) continue; if (k === 'oh-lang' && lokal) continue; const v = a[k]; if (localStorage.getItem(k) === v) continue; neu = true; if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }
     if (neu) { localStorage.setItem('oh-lang-gewaehlt', '1'); const neuLaden = (n = 0) => beschaeftigt() && n < 40 ? setTimeout(() => neuLaden(n + 1), 3000) : location.reload(); setTimeout(neuLaden, 600); }
     return neu;
   }
@@ -189,7 +190,7 @@
     for (const k of SET_GERAET) if (S.settings[k] !== undefined) d.settings[k] = S.settings[k];
     return d;
   }
-  const fuerDoc = (g, quitt) => ({ v: 2, daten: fassung(g), rechte: g.rechte || {}, profil: g.profil || 'alle', schluessel: !!g.schluessel, quittiert: quitt || 0, anzeige: anzeigeHier() });
+  const fuerDoc = (g, quitt) => ({ v: 2, daten: fassung(g), rechte: g.rechte || {}, profil: g.profil || 'alle', schluessel: !!g.schluessel, quittiert: quitt || 0, anzeige: Object.assign(anzeigeHier(), g.sprache ? { 'oh-lang': g.sprache } : {}) });
   function vonGeraetAnwenden(g, ops) {
     const profil = g.profil || 'alle', r = g.rechte || {}, aend = []; let n = 0, abgelehnt = 0;
     for (const k of GKEYS) {
@@ -293,12 +294,26 @@
     await dateienAbgleichen(R.dateien);
   }
 
+  /* ---------- Scans vom Handy (2.24): PDF liegt schon im Zielordner, zusätzlich in den Scanner-Stapel ---------- */
+  async function scansHolen() {
+    if (!OH.syncScansHolen || typeof scanIntake !== 'function') return;
+    const r = await OH.syncScansHolen(); if (!r.ok || !r.scans.length) return;
+    for (const x of r.scans) {
+      const b = await scanIntake({ source: 'handy', data: x.pdf, mime: 'application/pdf', name: x.name });
+      b.title = x.name.replace(/\.pdf$/i, ''); b.phoneBatch = ''; b.open = false; b.ordnerPfad = x.pfad;
+      const p = (S.persons || []).find(q => q.id === x.meta.personId); if (p) b.personId = p.id;
+      const g = (SY.geraete || []).find(q => q.id === x.geraet);
+      if (window.ohMelden) window.ohMelden({ typ: 'system', title: T('Scan vom Handy: ', 'مسح من الموبايل: ', 'Scan from phone: ') + b.title, lines: [T('Gespeichert in ', 'انحفظ بـ ', 'Saved in ') + r.ziel, g ? T('Von ', 'من ', 'From ') + g.name : ''].filter(Boolean), link: '#/scan', key: 'scan-handy-' + x.name });
+    }
+    save();
+  }
+
   /* ---------- Ablauf ---------- */
   function planen(ms) { clearTimeout(SY.tSync); SY.tSync = setTimeout(() => synchronisieren(), ms); }
   async function synchronisieren(manuell) {
     if (!live() || !SY.st || !SY.st.an) return;
     if (SY.laeuft) { SY.nochmal = true; return; }
-    SY.laeuft = true; SY.fehler = ''; SY.schritt = T('Synchronisiere …', 'جاري التزامن …', 'Syncing …'); zeigen();
+    SY.laeuft = true; SY.fehler = ''; SY.fremd = false; SY.schritt = T('Synchronisiere …', 'جاري التزامن …', 'Syncing …'); zeigen();
     try {
       verfolgen();
       if (SY.st.mobil && SY.st.modus === 'geraet') { await geraetSync(); SY.zuletzt = Date.now(); SY.st.zuletzt = new Date().toISOString(); }
@@ -322,9 +337,10 @@
         SY.zuletzt = Date.now(); SY.st.zuletzt = new Date().toISOString();
         break;
       }
-      if (!SY.st.mobil) await geraeteAbgleichen();
+      if (!SY.st.mobil) { await geraeteAbgleichen(); await scansHolen(); }
       if (manuell) toast(T('Synchronisiert', 'تمّ التزامن', 'Synced'));
     } catch (e) {
+      SY.fremd = !!e.fremd;
       SY.fehler = e.fremd ? T('Die Daten auf Google Drive gehören zu einem anderen Sync-Schlüssel.', 'البيانات على Google Drive تابعة لمفتاح تزامن مختلف.', 'The data on Google Drive belongs to a different sync key.') : String(e.message || e);
       if (window.ohMelden) window.ohMelden({ typ: 'system', title: T('Synchronisation fehlgeschlagen', 'فشل التزامن', 'Sync failed'), lines: [SY.fehler], link: '#/settings?tab=sync', key: 'sync-fehler-' + new Date().toISOString().slice(0, 13) });
     }
@@ -386,7 +402,8 @@
     return `<div class="card"><h3>${icon('handy')}${T('Synchronisation mit Handy & Tablet', 'التزامن مع الموبايل والتابلت', 'Sync with phone & tablet')}</h3>${hinweis}
       <p class="small muted" style="margin-top:0">${T('Deine Daten liegen verschlüsselt im versteckten App-Ordner deines Google Drive. Google kann sie nicht lesen; der Schlüssel liegt nur auf deinen Geräten. Der Tresor wird nie übertragen.', 'بياناتك محفوظة مشفّرة بالمجلد المخفي بغوغل درايف تبعك. غوغل ما بيقدر يقراها، والمفتاح موجود بس على أجهزتك. الخزنة ما بتنبعت أبداً.', 'Your data is stored encrypted in the hidden app folder of your Google Drive. Google cannot read it; the key exists only on your devices. The vault is never transferred.')}</p>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="themesw">${[[1, T('Ein', 'شغّال', 'On')], [0, T('Aus', 'مطفي', 'Off')]].map(([v, l]) => `<button class="${!!s.an === !!v ? 'on' : ''}" data-act="syncSchalter" data-id="${v}" ${bereit || !v ? '' : 'disabled'}>${l}</button>`).join('')}</span>
-      ${s.an ? `<button class="btn sm" data-act="syncJetzt" ${SY.laeuft ? 'disabled' : ''}>${icon('update')}${T('Jetzt synchronisieren', 'زامن هلق', 'Sync now')}</button>` : ''}<span class="small muted">${zust}</span></div></div>
+      ${s.an ? `<button class="btn sm" data-act="syncJetzt" ${SY.laeuft ? 'disabled' : ''}>${icon('update')}${T('Jetzt synchronisieren', 'زامن هلق', 'Sync now')}</button>` : ''}<span class="small muted">${zust}</span></div>
+      ${s.an && SY.fremd && !SY.laeuft ? `<div class="banner" style="margin:12px 0 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:220px">${T('Auf Google Drive liegen noch Daten einer früheren Installation (mit einem anderen Schlüssel). Solange sie dort liegen, kann nichts abgeglichen werden und Handys bekommen keine Daten.', 'على Google Drive في بيانات من تثبيت قديم (بمفتاح تاني). طول ما هي موجودة ما في تزامن والموبايلات ما بيوصلها شي.', 'Google Drive still holds data from an earlier installation (with a different key). While it is there, nothing can sync and phones receive no data.')}</div><button class="btn sm dan" data-act="syncAltWeg">${icon('loeschen')}${T('Alte Daten löschen und neu beginnen', 'امحي البيانات القديمة وبلّش من جديد', 'Delete old data and start over')}</button></div>` : ''}</div>
       ${s.an ? `<div class="card"><h3>${icon('handy')}${T('Geräte', 'الأجهزة', 'Devices')}</h3><p class="small muted" style="margin-top:0">${T('Jedes Handy oder Tablet braucht deine Bestätigung. Du wählst dabei ein Profil und für jeden Bereich, was das Gerät sehen oder ändern darf. Es sieht nur, was du freigibst.', 'كل موبايل أو تابلت بدو موافقتك. بتختار بروفايل وبتحدد لكل قسم شو بيقدر الجهاز يشوف أو يعدّل. ما بيشوف غير يلي بتسمحله فيه.', 'Every phone or tablet needs your confirmation. You choose a profile and, for each area, what the device may see or change. It only sees what you allow.')}</p>
         ${liste}<div style="margin-top:12px"><button class="btn pri" data-act="syncKoppeln">${icon('qr')}${T('Handy / Tablet koppeln', 'ربط موبايل / تابلت', 'Pair phone / tablet')}</button></div>
         <p class="small muted" style="margin:12px 0 0">${T('Die Android-App gibt es auf der ', 'تطبيق الأندرويد موجود على ', 'Get the Android app from the ')}<a href="https://github.com/laith3bew-commit/office-home/releases/latest" target="_blank">${T('Download-Seite', 'صفحة التنزيل', 'download page')}</a>.</p></div>` : ''}
@@ -422,6 +439,12 @@
       await statusLaden(); if (an) { await geraeteLaden(); synchronisieren(true); }
     },
     syncJetzt: () => synchronisieren(true),
+    async syncAltWeg() {
+      if (!(await ohFrage(T('Alte Home-Office-Daten auf Google Drive löschen und mit diesem Computer neu beginnen? Bereits gekoppelte Handys und Tablets müssen danach neu gekoppelt werden.', 'بدك تمحي بيانات Home Office القديمة من Google Drive وتبلّش من جديد مع هالكمبيوتر؟ الموبايلات والتابلتات المربوطة لازم ترجع تنربط بعدها.', 'Delete the old Home Office data on Google Drive and start over with this computer? Phones and tablets already paired must be paired again afterwards.'), { gefahr: true, bestaetigen: 'halten', ja: 'Löschen' }))) return;
+      const r = await OH.syncNeuBeginnen(); if (!r.ok) return ohHinweis(r.message);
+      SY.fremd = false; SY.fehler = ''; SY.lok.basis = null; SY.lok.version = ''; SY.lok.fuerHash = {}; SY.lok.geraeteSeq = {}; lokSpeichern();
+      await statusLaden(); await geraeteLaden(); synchronisieren(true);
+    },
     async syncAbmelden(d) {
       const x = (SY.geraete || []).find(g => g.id === d.id); if (!x) return;
       if (!(await ohFrage(T(`„${x.name}“ abmelden? Beim nächsten Abgleich werden die Daten auf dem Gerät gelöscht.`, `بدك تفصل „${x.name}“؟ بالتزامن الجاي بتنمسح البيانات عالجهاز.`, `Remove “${x.name}”? Its data is deleted on the device at its next sync.`), { gefahr: true, bestaetigen: 'wischen', ja: 'Abmelden' }))) return;
@@ -431,7 +454,7 @@
     syncRechte(d) {
       const x = (SY.geraete || []).find(g => g.id === d.id); if (!x) return;
       rechteFenster({ titel: T('Rechte ändern', 'تعديل الصلاحيات', 'Change rights') + ' · ' + x.name, g: x, knopf: T('Speichern', 'احفظ', 'Save'),
-        ok: async w => { const r = await OH.syncGeraetAendern(x.id, { profil: w.profil, rechte: w.rechte }); if (!r.ok) return ohHinweis(r.message); closeModal(); await geraeteLaden(); planen(300); toast(T('Rechte gespeichert', 'انحفظت الصلاحيات', 'Rights saved')); } });
+        ok: async w => { const r = await OH.syncGeraetAendern(x.id, { profil: w.profil, rechte: w.rechte, sprache: w.sprache }); if (!r.ok) return ohHinweis(r.message); closeModal(); await geraeteLaden(); planen(300); toast(T('Rechte gespeichert', 'انحفظت الصلاحيات', 'Rights saved')); } });
     },
     syncKoppeln: () => koppeln(''),
     async syncEntkoppeln() {
@@ -460,11 +483,14 @@
         <select id="syProfil" style="margin-top:4px">${(S.persons || []).map(p => `<option value="${esc(p.id)}" ${p.id === profil ? 'selected' : ''}>${esc(pName(p))}${p.role && pName(p) !== p.role ? ' · ' + esc(p.role) : ''}</option>`).join('')}<option value="alle" ${profil === 'alle' ? 'selected' : ''}>${T('Alle Personen', 'كل الأشخاص', 'All people')}</option></select></label>
       <table class="t syrechte" style="margin-top:12px"><tr><th>${T('Bereich', 'القسم', 'Area')}</th>${['aus', 'sehen', 'aendern'].map(w => `<th style="text-align:center">${RL[w]}</th>`).join('')}</tr>
         ${BEREICHE.map(([b, , de, ar, en]) => `<tr><td>${T(de, ar, en)}</td>${['aus', 'sehen', 'aendern'].map(w => `<td style="text-align:center"><input type="radio" name="syr_${b}" value="${w}" ${(r[b] || 'aus') === w ? 'checked' : ''}></td>`).join('')}</tr>`).join('')}</table>
+      <label class="small" style="display:block;margin-top:12px"><b>${T('Sprache auf dem Gerät', 'لغة الجهاز', 'Language on the device')}</b>
+        <select id="sySprache" style="margin-top:4px">${[['de', 'Deutsch'], ['en', 'English'], ['ar', 'العربية']].map(([v, l]) => `<option value="${v}" ${(g.sprache || window.OH_LANG || 'de') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <span class="muted" style="display:block;margin-top:2px">${T('In dieser Sprache zeigt das Gerät alle Texte. Auf dem Gerät kann man sie unter Einstellungen ändern.', 'بهي اللغة الجهاز بيعرض كل النصوص. بيقدر المستخدم يغيّرها من إعدادات الجهاز.', 'The device shows all texts in this language. It can be changed in the device settings.')}</span></label>
       ${mitSchluessel ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input type="checkbox" id="sySchl" style="width:auto;margin-top:3px"><span><b>${T('Mit Schlüsseln (Google, Gemini, E-Mail)', 'مع المفاتيح (غوغل، Gemini، الإيميل)', 'With keys (Google, Gemini, e-mail)')}</b><br><span class="muted">${T('Nur für dein eigenes Gerät. Ohne Haken bekommt das Gerät nur einen Google-Zugang für den versteckten Sync-Ordner – du bestätigst ihn gleich einmal im Browser.', 'بس لجهازك إنت. بلا الصح الجهاز بياخد بس دخول غوغل لمجلد التزامن المخفي – بتأكّده هلق مرة وحدة بالمتصفح.', 'Only for your own device. Without the tick the device only gets Google access to the hidden sync folder – you confirm it once in the browser.')}</span></span></label>` : ''}`;
   }
   function rechteLesen(box) {
     const rechte = {}; for (const [b] of BEREICHE) { const x = box.querySelector(`input[name="syr_${b}"]:checked`); rechte[b] = x ? x.value : 'aus'; }
-    return { profil: box.querySelector('#syProfil').value, rechte, schluessel: !!(box.querySelector('#sySchl') || {}).checked };
+    return { profil: box.querySelector('#syProfil').value, rechte, schluessel: !!(box.querySelector('#sySchl') || {}).checked, sprache: (box.querySelector('#sySprache') || {}).value || '' };
   }
   function rechteFenster({ titel, kopf, g, knopf, ok, nein, neinText, mitSchluessel }) {
     closeModal(); const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'modal';
@@ -510,6 +536,7 @@
     bg.addEventListener('click', e => { const b = e.target.closest('[data-sy]'); if (!b) return; if (b.dataset.sy === 'zu') { OH.syncKoppelnStop(); closeModal(); koppelFenster = null; } else if (b.dataset.sy === 'ersetze') koppeln(b.dataset.id); });
   }
   async function koppeln(ersetze) {
+    if (SY.fremd) return ohHinweis(T('Zuerst die alten Daten auf Google Drive löschen („Alte Daten löschen und neu beginnen“) – sonst bekommt das neue Gerät keine Daten.', 'أول شي امحي البيانات القديمة على Google Drive («امحي البيانات القديمة وبلّش من جديد») – وإلا الجهاز الجديد ما بيوصلو شي.', 'First delete the old data on Google Drive (“Delete old data and start over”) – otherwise the new device receives no data.'));
     const r = await OH.syncKoppeln(ersetze);
     if (!r.ok && r.voll) return fenster(`<p>${T('Es sind schon zwei Geräte gekoppelt. Welches soll abgemeldet werden?', 'في جهازين مربوطين. أي واحد بدك تفصل؟', 'Two devices are already paired. Which one should be removed?')}</p>` +
       r.liste.map(x => `<button class="btn" style="width:100%;justify-content:flex-start;margin:6px 0" data-sy="ersetze" data-id="${esc(x.id)}">${icon('handy')}${esc(x.name)} ${T('abmelden', 'افصل', 'remove')}</button>`).join(''));

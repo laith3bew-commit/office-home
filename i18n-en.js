@@ -4,6 +4,12 @@
 'use strict';
 (function () {
 const W = {
+  // 2.24
+  'Farbe wählen': 'Choose colour',
+  'Fertig': 'Done',
+  'Scans aus der Handy-App speichern in': 'Save scans from the phone app in',
+  'Mit der Handy-App gescannte Briefe kommen über dein Google Drive als PDF in diesen Ordner – auch wenn du nicht zu Hause bist. Zusätzlich erscheinen sie hier im Scanner.': 'Letters scanned with the phone app arrive in this folder as PDF via your Google Drive – even when you are not at home. They also appear here in the scanner.',
+  'Ordner für Handy-Scans gespeichert': 'Folder for phone scans saved',
   "Erscheinungsbild": "Look",
   "Glas": "Glass",
   "Effekte": "Effects",

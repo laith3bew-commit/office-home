@@ -79,11 +79,21 @@
     tok = { wert: j.access_token, bis: Date.now() + (j.expires_in || 3600) * 1000 };
     return tok.wert;
   }
+  // Vorübergehende Fehler (429, 5xx, kein Netz) mit wachsender Wartezeit wiederholen
+  const WARTEN = TEST ? [20, 40, 80] : [1000, 3000, 8000];
+  const vorlaeufig = s => s === 429 || s === 500 || s === 502 || s === 503 || s === 504;
   async function df(pfad, opt = {}) {
-    const r = await fetch(API + pfad, Object.assign({}, opt, { headers: Object.assign({ authorization: 'Bearer ' + await token() }, opt.headers || {}) }));
+    let r;
+    for (let versuch = 0; ; versuch++) {
+      try { r = await fetch(API + pfad, Object.assign({}, opt, { headers: Object.assign({ authorization: 'Bearer ' + await token() }, opt.headers || {}) })); }
+      catch (e) { if (versuch < WARTEN.length && !/Google-(Verbindung|Anmeldung)/.test(String(e && e.message))) { await new Promise(x => setTimeout(x, WARTEN[versuch])); continue; } throw /Google-(Verbindung|Anmeldung)/.test(String(e && e.message)) ? e : new Error('Google Drive ist gerade nicht erreichbar (Internet?).'); }
+      if (!vorlaeufig(r.status) || versuch >= WARTEN.length) break;
+      await new Promise(x => setTimeout(x, WARTEN[versuch]));
+    }
     if (opt.roh && r.ok) return new Uint8Array(await r.arrayBuffer());
     if (r.status === 204) return {};
     const j = await r.json().catch(() => ({}));
+    if (vorlaeufig(r.status)) throw new Error('Google Drive antwortet gerade nicht (Fehler ' + r.status + '). Es wird später erneut versucht.');
     if (!r.ok) throw new Error((j.error && j.error.message) || ('Google-Drive-Fehler ' + r.status));
     return j;
   }
@@ -243,6 +253,15 @@
         const r = await schreiben('zustand.enc', await verpacken(enc.encode(String(json))), z && z.id);
         await kv.set('syncZuletzt', new Date().toISOString());
         return { ok: true, version: String(r.version || r.modifiedTime || '') };
+      } catch (e) { return fehler(e); }
+    },
+    // 2.24: Scan als PDF an den Computer (der holt ihn beim nächsten Abgleich ab und löscht ihn auf Drive)
+    scanSenden: async (meta, pdf) => {
+      try {
+        if (!P) throw new Error('Nicht gekoppelt.');
+        const kopf = enc.encode(JSON.stringify(meta || {})), l = new Uint8Array(4); new DataView(l.buffer).setUint32(0, kopf.length);
+        await schreiben('scan-' + P.geraet.id + '-' + Date.now() + '.enc', await verpacken(verbinde(l, kopf, new Uint8Array(pdf))));
+        return { ok: true };
       } catch (e) { return fehler(e); }
     },
     syncDateiHoch: async (id, meta, buf) => {

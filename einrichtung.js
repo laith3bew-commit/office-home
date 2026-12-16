@@ -222,11 +222,13 @@
   /* =====================================================================================
      Teil 3: Assistent (Ersteinrichtung)
      ===================================================================================== */
-  let el = null, pill = null;
+  let el = null, pill = null, farbeOffen = -1;
+  // Farbe einer Person in der Liste des Assistenten: gewählt > vorhandene Person > Vorgabe nach Reihenfolge
+  const personFarbe = (x, i) => x.color || ((x.id && S.persons.find(p => p.id === x.id)) || {}).color || FARBEN[i % FARBEN.length];
   const SCHRITTE = ['sprache', 'willkommen', 'ich', 'marke', 'nutzung', 'personen', 'person', 'ordner', 'gedaechtnis', 'verbindungen', 'email', 'fertig'];
   function rahmen(inhalt, fuss, nr) {
     const i = SCHRITTE.indexOf(setup().schritt || 'sprache');
-    return `<div class="ohsbox"><div class="ohskopf"><span class="ohslogo">L</span><b>${esc(window.ohFarben ? window.ohFarben.name() : 'Home Office')}</b><span class="grow"></span>
+    return `<div class="ohsbox"><div class="ohskopf"><span class="ohslogo"><svg width="30" height="30" viewBox="0 0 200 200" aria-hidden="true"><rect x="6" y="6" width="188" height="188" rx="48" fill="#F4F0E8"/><path d="M84 64 V132 H124" fill="none" stroke="#1B2A44" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><circle cx="124" cy="70" r="9" fill="#4F6785"/></svg></span><b>${esc(window.ohFarben ? window.ohFarben.name() : 'Home Office')}</b><span class="grow"></span>
       ${i > 0 ? `<span class="small muted">${T('Schritt', 'خطوة')} ${i} / ${SCHRITTE.length - 1}</span>` : ''}${i > 1 ? `<button class="btn sm ghost" data-su="pause" title="${T('Später fortsetzen', 'كمّل بعدين')}">${T('Später', 'بعدين')}</button>` : ''}</div>
       <div class="ohsfort"><i style="width:${Math.round(Math.max(0, i) / (SCHRITTE.length - 1) * 100)}%"></i></div>
       <div class="ohsinhalt">${inhalt}</div><div class="ohsfuss">${fuss || ''}</div></div>`;
@@ -270,17 +272,20 @@
     else if (s === 'personen') { su.liste = su.liste || [];
       html = rahmen(`<h2>${T('Für wen erledigst du Papierkram?', 'لمين بتخلّص الأوراق؟')}</h2><p>${T('Füge jede Person hinzu (auch mehrfach, z. B. zwei Töchter). Für jede bekommst du einen eigenen Bereich und einen Ordner.', 'ضيف كل شخص (حتى لو مكرر، مثلاً بنتين). كل واحد إلو قسم خاص ومجلد.')}</p>
         <div class="ohschips">${ROLLEN.map(r => `<button class="pill" data-su="add:${esc(r[0])}">+ ${esc(AR ? r[1] : r[0])}</button>`).join('')}<button class="pill" data-su="add:">+ ${T('Andere …', 'غير …')}</button></div>
-        <div class="ohspers">${su.liste.length ? su.liste.map((x, i) => `<div class="ohsprow"><span class="dot" style="background:${FARBEN[i % FARBEN.length]}"></span>${x.self ? `<b style="flex:1">${T('Ich (mein eigenes Profil)', 'أنا (بروفايلي)')}</b>` : `<input data-rolle="${i}" value="${esc(x.role)}" placeholder="${T('Bezeichnung, z. B. Schwester', 'التسمية، مثلاً أخت')}">
-          <select data-anrede="${i}">${['Herr', 'Frau', '—'].map(a => `<option ${x.salutation === a ? 'selected' : ''}>${a}</option>`).join('')}</select>`}${x.self ? '' : `<button class="btn sm ghost" data-su="del:${i}" title="${T('Entfernen', 'إزالة')}">${icon('schliessen')}</button>`}</div>`).join('')
+        <div class="ohspers">${su.liste.length ? su.liste.map((x, i) => `<div class="ohsprow"><button type="button" class="ohsfarbknopf ${farbeOffen === i ? 'an' : ''}" data-su="farbe:${i}" title="${T('Farbe wählen', 'اختار اللون')}" aria-label="${T('Farbe wählen', 'اختار اللون')}" style="--c:${esc(personFarbe(x, i))}"></button>${x.self ? `<b style="flex:1">${T('Ich (mein eigenes Profil)', 'أنا (بروفايلي)')}</b>` : `<input data-rolle="${i}" value="${esc(x.role)}" placeholder="${T('Bezeichnung, z. B. Schwester', 'التسمية، مثلاً أخت')}">
+          <select data-anrede="${i}">${['Herr', 'Frau', '—'].map(a => `<option ${x.salutation === a ? 'selected' : ''}>${a}</option>`).join('')}</select>`}${x.self ? '' : `<button class="btn sm ghost" data-su="del:${i}" title="${T('Entfernen', 'إزالة')}">${icon('schliessen')}</button>`}</div>${farbeOffen === i ? `<div class="ohsfarbe" data-fi="${i}"><div class="fld"><label>${T('Farbe für', 'لون')} ${esc(x.self ? T('Ich', 'أنا') : (AR ? rolleAr(x.role) : x.role) || '…')}</label><input type="color" value="${esc(personFarbe(x, i))}"></div><button type="button" class="btn sm" data-su="farbe:${i}">${T('Fertig', 'تمام')}</button></div>` : ''}`).join('')
           : `<div class="empty">${T('Noch niemand hinzugefügt.', 'لسا ما ضفت حدا.')}</div>`}</div>`,
-        knopf('zurueck', T('Zurück', 'رجوع')) + '<span class="grow"></span>' + knopf('weiter', T('Weiter', 'التالي'), 'pri')); }
+        knopf('zurueck', T('Zurück', 'رجوع')) + '<span class="grow"></span>' + knopf('weiter', T('Weiter', 'التالي'), 'pri'));
+      setTimeout(() => { const box = el && el.querySelector('.ohsfarbe'); if (!box) return; const inp = box.querySelector('input[type=color]'), i = Number(box.dataset.fi);
+        if (window.ohFarbrad) window.ohFarbrad.verbessern(inp);
+        inp.addEventListener('input', () => { const x = (setup().liste || [])[i]; if (!x) return; x.color = inp.value; const k = el.querySelector(`.ohsfarbknopf[data-su="farbe:${i}"]`); if (k) k.style.setProperty('--c', inp.value); save(); }); }, 0); }
     else if (s === 'person') { const p = S.persons[su.pi || 0]; if (!p) { su.schritt = 'ordner'; return zeichne(); }
       const vorher = S.persons.slice(0, su.pi || 0).find(x => x.street);
       html = rahmen(`<h2>${esc(AR ? rolleAr(p.role) : p.role)} <span class="small muted">(${(su.pi || 0) + 1} / ${S.persons.length})</span></h2>
         <p>${T('Diese Daten setzt Home Office automatisch in Briefe ein. Was du nicht weißt, kannst du leer lassen und später ergänzen.', 'هالبيانات البرنامج بيحطها لحالو بالرسائل. اللي ما بتعرفو خليه فاضي وكمّلو بعدين.')}</p>
         <div class="ohsform">${feld('pFirst', T('Vorname', 'الاسم'), p.firstName)}${feld('pLast', T('Nachname', 'الكنية'), p.lastName)}${feld('pBirth', T('Geburtsdatum', 'تاريخ الميلاد'), p.birth, 'date')}${feld('pPhone', T('Telefon', 'التلفون'), p.phone)}
           ${feld('pStreet', T('Straße und Hausnummer', 'الشارع ورقم البيت'), p.street)}${feld('pZip', T('PLZ', 'الرمز البريدي'), p.zip)}${feld('pCity', T('Ort', 'المدينة'), p.city)}${feld('pEmail', T('E-Mail', 'الإيميل'), p.email, 'email')}</div>
-        ${vorher && !p.street ? `<button class="btn sm" data-su="adr">${T('Anschrift von ' + vorher.role + ' übernehmen', 'خد عنوان ' + rolleAr(vorher.role))}</button>` : ''}
+        ${vorher && !p.street ? `<div class="ohsadr"><button class="btn sm" data-su="adr">${icon('adressbuch')}${T('Anschrift von ' + vorher.role + ' übernehmen', 'خد عنوان ' + rolleAr(vorher.role))}</button></div>` : ''}
         <div class="ohsordner"><b>${icon('dokumente')}${T('Ordner auf dem Computer', 'المجلد على الكمبيوتر')}</b>
           <p class="small">${T('Wo liegen die Unterlagen dieser Person? Home Office liest den Ordner (du entscheidest, was übernommen wird) und legt neue Dokumente dort als Kopie ab.', 'وين موجودة أوراق هالشخص؟ البرنامج بيقرا المجلد (وإنت بتقرر شو ينضاف) وبيحفظ فيه نسخة من المستندات الجديدة.')}</p>
           ${p.ordner ? `<div class="small" style="word-break:break-all"><b>${esc(p.ordner)}</b></div>` : `<div class="small muted">${T('Noch kein Ordner gewählt.', 'لسا ما اخترت مجلد.')}</div>`}
@@ -367,7 +372,7 @@
       if (!vorh) { const a = alt.find(q => q.id === p.id); if (a) Object.assign(p, a); }
       if (x.self) { p.self = true; if (!vorh) { p.id = 'p_ich'; const me = S.settings.me || {}, teile = String(me.name || '').trim().split(/\s+/);
           Object.assign(p, { firstName: teile.length > 1 ? teile.slice(0, -1).join(' ') : (teile[0] || ''), lastName: teile.length > 1 ? teile[teile.length - 1] : '', street: me.street || '', zip: me.zip || '', city: me.city || '', phone: me.phone || '', email: me.email || '' }); } }
-      p.role = x.role; p.salutation = x.salutation || (x.self ? '—' : 'Herr'); p.color = p.color && vorh ? p.color : FARBEN[i % FARBEN.length]; x.id = p.id; neu.push(p);
+      p.role = x.role; p.salutation = x.salutation || (x.self ? '—' : 'Herr'); p.color = x.color || (p.color && vorh ? p.color : FARBEN[i % FARBEN.length]); x.id = p.id; neu.push(p);
     });
     S.persons = neu; const ich = neu.find(x => x.self); if (ich && !ich._sync) ich._sync = meHash(); save();
   }
@@ -379,7 +384,8 @@
     if (a === 'demo') { merkeFelder(); await sichern(); if (typeof setMode === 'function') setMode('demo'); return; }
     if (a.startsWith('add:')) { merkeFelder(); const r = a.slice(4), d = ROLLEN.find(x => x[0] === r); su.liste = su.liste || []; su.liste.push({ role: r, salutation: d ? d[2] : '—' }); save(); zeichne();
       if (!r) setTimeout(() => { const i = el.querySelectorAll('[data-rolle]'); if (i.length) i[i.length - 1].focus(); }, 30); return; }
-    if (a.startsWith('del:')) { merkeFelder(); su.liste.splice(Number(a.slice(4)), 1); save(); return zeichne(); }
+    if (a.startsWith('del:')) { merkeFelder(); farbeOffen = -1; su.liste.splice(Number(a.slice(4)), 1); save(); return zeichne(); }
+    if (a.startsWith('farbe:')) { merkeFelder(); const i = Number(a.slice(6)), x = (su.liste || [])[i]; if (x && !x.color) x.color = personFarbe(x, i); farbeOffen = farbeOffen === i ? -1 : i; save(); return zeichne(); }
     if (a === 'adr') { merkeFelder(); const p = S.persons[su.pi || 0], q = S.persons.slice(0, su.pi || 0).find(x => x.street); if (p && q) Object.assign(p, { street: q.street, zip: q.zip, city: q.city }); save(); return zeichne(); }
     if (a === 'owahl' || a === 'oneu') { merkeFelder(); const p = S.persons[su.pi || 0]; if (p) { if (a === 'owahl') await ordnerWaehlen(p); else await ordnerAnlegen(p); } return zeichne(); }
     if (a.startsWith('oimp:')) { const p = getPerson(a.slice(5)); if (p) ordnerImport(p, () => zeichne()); return; }
@@ -428,7 +434,7 @@
       }
       const i = SCHRITTE.indexOf(s), n = SCHRITTE[Math.max(0, Math.min(SCHRITTE.length - 1, i + (a === 'weiter' ? 1 : -1)))];
       if (n === 'personen' && !(su.liste && su.liste.length)) su.liste = S.persons.filter(p => p.firstName || p.lastName || p.self).map(p => ({ id: p.id, role: p.role, salutation: p.salutation, self: !!p.self }));
-      su.schritt = n; save(); zeichne();
+      farbeOffen = -1; su.schritt = n; save(); zeichne();
     }
   }
   function verstecken(pause, fertig) {

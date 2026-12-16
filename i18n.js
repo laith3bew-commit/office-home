@@ -9,6 +9,12 @@ window.OH_LANG = LANG;
 
 /* ---------- Wörterbuch: genaue Texte ---------- */
 const W = {
+  // 2.24
+  'Farbe wählen': 'اختار اللون',
+  'Fertig': 'تمام',
+  'Scans aus der Handy-App speichern in': 'احفظ المسح من تطبيق الموبايل بـ',
+  'Mit der Handy-App gescannte Briefe kommen über dein Google Drive als PDF in diesen Ordner – auch wenn du nicht zu Hause bist. Zusätzlich erscheinen sie hier im Scanner.': 'الرسايل يلي بتمسحها بتطبيق الموبايل بتوصل كـ PDF عن طريق Google Drive لهالمجلد – حتى لو مانك بالبيت. وكمان بتطلع هون بالسكانر.',
+  'Ordner für Handy-Scans gespeichert': 'انحفظ مجلد مسح الموبايل',
   // Menü und Kopf
   'Übersicht': 'نظرة عامة', 'Büro': 'المكتب', 'Dashboard': 'لوحة المتابعة', 'Kalender': 'التقويم', 'Statistik': 'الإحصائيات', 'Finanzen': 'المالية',
   'Arbeiten': 'العمل', 'Vorgänge': 'الملفات (Vorgänge)', 'Fristen & Aufgaben': 'المهل والمهام', 'Brief schreiben': 'كتابة رسالة', 'Dokumente': 'المستندات', 'Scanner': 'الماسح الضوئي',
