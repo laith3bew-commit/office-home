@@ -5,6 +5,8 @@
 (function () {
 const W = {
   // 2.24
+  'Daten vom Stand vor dem Update wiederhergestellt': 'Data restored to the state before the update',
+  'Beim Update wurde nicht alles gespeichert. Home Office hat die Kopie von vor dem Update zurückgespielt.': 'Not everything was saved during the update. Home Office restored the copy made before the update.',
   'Farbe wählen': 'Choose colour',
   'Fertig': 'Done',
   'Scans aus der Handy-App speichern in': 'Save scans from the phone app in',

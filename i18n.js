@@ -10,6 +10,8 @@ window.OH_LANG = LANG;
 /* ---------- Wörterbuch: genaue Texte ---------- */
 const W = {
   // 2.24
+  'Daten vom Stand vor dem Update wiederhergestellt': 'رجعت البيانات متل ما كانت قبل التحديث',
+  'Beim Update wurde nicht alles gespeichert. Home Office hat die Kopie von vor dem Update zurückgespielt.': 'بالتحديث ما انحفظ كلشي. Home Office رجّع النسخة يلي انعملت قبل التحديث.',
   'Farbe wählen': 'اختار اللون',
   'Fertig': 'تمام',
   'Scans aus der Handy-App speichern in': 'احفظ المسح من تطبيق الموبايل بـ',

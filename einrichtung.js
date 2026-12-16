@@ -10,7 +10,20 @@
   const T = (de, ar, en) => window.ohTx ? window.ohTx(de, ar, en) : (AR ? (ar || de) : de);
   const OH = window.officeHome || {};
   const setup = () => { S.settings.setup = S.settings.setup || { fertig: false }; return S.settings.setup; };
-  const offen = () => MODE === 'live' && !(S.settings.setup && S.settings.setup.fertig);
+  // GEMERKT: Einrichtung war auf diesem Computer schon einmal fertig (oh-prefs.json). Dann nie wieder von selbst zeigen –
+  // nur, wenn der Nutzer sie in den Einstellungen bewusst neu startet (MANUELL).
+  let GEMERKT = false, MANUELL = false;
+  const OHG = window.officeHome;
+  let GELADEN = !(OHG && OHG.einrichtungGemerkt);
+  if (!GELADEN) OHG.einrichtungGemerkt().then(v => { GEMERKT = !!v; }).catch(() => {}).finally(() => { GELADEN = true; });
+  const merken = () => { GEMERKT = true; MANUELL = false; if (OHG && OHG.einrichtungMerken) OHG.einrichtungMerken().catch(() => {}); };
+  const offen = () => {
+    if (MODE !== 'live' || !GELADEN) return false;
+    const su = S.settings.setup;
+    if (su && su.fertig) { if (!GEMERKT && OHG && OHG.einrichtungMerken) merken(); return false; }
+    if (GEMERKT && !MANUELL) { S.settings.setup = Object.assign(su || {}, {fertig: true, schritt: 'fertig', hilfeAus: true, tour: true}); save(); return false; }
+    return true;
+  };
   const sichern = async () => { try { if (typeof flushSave === 'function') await flushSave(); else save(); } catch (e) { save(); } };
   const kurz = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
   const FARBEN = ['#4F6785', '#A9B8CA', '#7C8FA6', '#5E7A6A', '#9A7B5B', '#7A6A92', '#B07A7A', '#6C8CA0', '#8A9A5B', '#A08870'];
@@ -412,7 +425,7 @@
       const r = window.EG ? await window.EG.mailsAbrufen(false, { seit: z, max: 1000 }) : { neu: 0 };
       su.mailIds = r.ids || []; su.mailErgebnis = (r.neu || 0) + T(' E-Mail(s) geholt', ' إيميل انجاب') + (r.gesamt && r.gesamt > (r.neu || 0) ? ' (' + T('von ', 'من ') + r.gesamt + ')' : '') + '.'; save(); return zeichne(); }
     if (a === 'mdurch') { if (window.EG && window.EG.durchgehen) window.EG.durchgehen(su.mailIds); return; }
-    if (a === 'los' || a === 'tour') { su.fertig = true; su.fertigAm = new Date().toISOString(); delete su.liste; await sichern(); verstecken(false, true); location.hash = '#/dashboard'; if (a === 'tour') setTimeout(rundgang, 300); return; }
+    if (a === 'los' || a === 'tour') { merken(); su.fertig = true; su.fertigAm = new Date().toISOString(); delete su.liste; await sichern(); verstecken(false, true); location.hash = '#/dashboard'; if (a === 'tour') setTimeout(rundgang, 300); return; }
     // Weiter / Zurück
     if (a === 'weiter' || a === 'zurueck') {
       merkeFelder();
@@ -486,5 +499,5 @@
     else { if (elAn) { el.style.display = 'none'; document.body.classList.remove('ohsetup-an'); } if (pillAn) pill.style.display = 'none'; }
   }
   (function warte() { if (!window.OH_READY) return setTimeout(warte, 300); pruefen(); setInterval(pruefen, 1500); })();
-  window.ohEinrichtung = { zeigen, setup, rundgang, ordnerImport, neuStarten: () => { const su = setup(); su.fertig = false; su.schritt = 'willkommen'; save(); zeigen(); } };
+  window.ohEinrichtung = { zeigen, setup, rundgang, ordnerImport, neuStarten: () => { MANUELL = true; const su = setup(); su.fertig = false; su.schritt = 'willkommen'; save(); zeigen(); } };
 })();

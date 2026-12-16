@@ -25,6 +25,11 @@ contextBridge.exposeInMainWorld('officeHome', {
   updateDownload: () => ipcRenderer.invoke('oh:updateDownload'),
   updateAbbrechen: () => ipcRenderer.invoke('oh:updateAbbrechen'),
   updateInstall: () => ipcRenderer.invoke('oh:updateInstall'),
+  vorUpdateSichern: text => ipcRenderer.invoke('oh:vorUpdateSichern', text),
+  vorUpdateLesen: () => ipcRenderer.invoke('oh:vorUpdateLesen'),
+  vorUpdateErledigt: () => ipcRenderer.invoke('oh:vorUpdateErledigt'),
+  einrichtungGemerkt: () => ipcRenderer.invoke('oh:einrichtungGemerkt'),
+  einrichtungMerken: () => ipcRenderer.invoke('oh:einrichtungMerken'),
   onUpdate: (cb) => ipcRenderer.on('oh:update', (e, data) => cb(data)),
   // Gedächtnis (Memory-Engine)
   memPickRoot: () => ipcRenderer.invoke('oh:memPickRoot'),

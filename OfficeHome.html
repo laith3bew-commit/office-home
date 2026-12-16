@@ -2906,6 +2906,47 @@ function initUpdates(){
     updUI();
   });
 }
+// ---------- Datenschutz beim Programm-Update (2.24.1) ----------
+// Vor dem Installieren: vollständige Kopie der Live-Daten (Zustand, Sync-Stand, Tresor verschlüsselt, Dokument-Dateien)
+// als vor-update.json im Programmordner, dann Datenbank schließen. Beim ersten Start danach: fehlt etwas, kommt die Kopie zurück.
+async function vorUpdateSichern(){
+  if (!window.officeHome || !window.officeHome.vorUpdateSichern || !DB.db) return;
+  try {
+    await flushSave();
+    const live = MODE === 'live' ? S : await DB.get('kv', 'state');
+    if (live) {
+      const files = {};
+      for (const d of [...(live.documents || []), ...(live.marken || [])].filter(d => d.fileId)) {
+        const f = await fileGet(d.fileId); if (f && f.blob) files[d.fileId] = {name: f.name, type: f.type, data: await blobToDataURL(f.blob)};
+      }
+      const syncLokal = await DB.get('kv', 'syncLokal'), vault = await DB.get('kv', 'vault');
+      const r = await window.officeHome.vorUpdateSichern(JSON.stringify({app: 'OfficeHome', art: 'vor-update', zeit: new Date().toISOString(), version: (window.officeHome.version ? await window.officeHome.version() : ''), state: live, syncLokal: syncLokal || null, vault: vault || null, files}));
+      if (!r || !r.ok) console.warn('Sicherung vor dem Update fehlgeschlagen', r);
+    }
+  } catch (e) { console.warn('Sicherung vor dem Update fehlgeschlagen', e); }
+  try { clearTimeout(saveTimer); const db = DB.db; DB.db = null; db.close(); } catch (e) {} // ab hier schreibt nichts mehr
+}
+async function vorUpdatePruefen(){
+  if (!window.officeHome || !window.officeHome.vorUpdateLesen || !DB.db) return false;
+  let k = null; try { const t = await window.officeHome.vorUpdateLesen(); k = t ? JSON.parse(t) : null; } catch (e) { k = null; }
+  if (!k || k.art !== 'vor-update' || !k.state) { if (k) await window.officeHome.vorUpdateErledigt(); return false; }
+  let zurueck = false;
+  try {
+    const jetzt = await DB.get('kv', 'state');
+    if (JSON.stringify(jetzt || null) !== JSON.stringify(k.state)) {
+      await DB.put('kv', 'state', k.state); zurueck = true;
+      if (k.syncLokal) await DB.put('kv', 'syncLokal', k.syncLokal);
+    }
+    const tv = await DB.get('kv', 'vault');
+    if (k.vault && JSON.stringify(tv || null) !== JSON.stringify(k.vault)) { await DB.put('kv', 'vault', k.vault); zurueck = true; }
+    for (const [id, x] of Object.entries(k.files || {})) {
+      const f = await fileGet(id); if (f && f.blob) continue;
+      await filePut(id, {name: x.name, type: x.type, blob: await dataURLtoBlob(x.data)}); zurueck = true;
+    }
+  } catch (e) { console.warn('Prüfung nach dem Update fehlgeschlagen', e); return false; } // Kopie bleibt liegen → nächster Start versucht es wieder
+  await window.officeHome.vorUpdateErledigt();
+  return zurueck;
+}
 async function flushSave(){ clearTimeout(saveTimer); if (DB.db) await DB.put('kv', stateKey(), S); }
 Object.assign(ACT, POA_ACT, TPL_ACT);
 AFTER.persons = async () => { if (DESKTOP && !GS.status && window.officeHome.gStatus) { await gRefreshStatus(); if (parseHash().route === 'persons') render(); } };
@@ -2916,7 +2957,7 @@ Object.assign(ACT, {
     if (!r.ok) { if (r.abgebrochen) { if (UPD.state === 'downloading') { UPD.state = 'available'; UPD.percent = 0; } } else { UPD.state = 'error'; UPD.message = r.message; } updUI(); } },
   updAbbrechen: async () => { if (UPD.state !== 'downloading') return; UPD.abbruch = true; UPD.state = 'available'; UPD.percent = 0; updUI();
     if (window.officeHome.updateAbbrechen) await window.officeHome.updateAbbrechen(); toast('Herunterladen abgebrochen'); },
-  updInstall: async () => { await flushSave(); toast('Update wird installiert …'); await window.officeHome.updateInstall(); }
+  updInstall: async () => { await flushSave(); toast('Update wird installiert …'); await vorUpdateSichern(); await window.officeHome.updateInstall(); }
 });
 
 // ---------- Gedächtnis (Memory-Engine, nur Desktop) ----------
@@ -4467,8 +4508,8 @@ function initBuero(){
 // ---------- Start ----------
 (async () => {
   await lizenzLaden();
-  let betaVorbei = false;
-  try { await DB.open(); const gemerkt = await DB.get('kv', 'mode'); betaVorbei = gemerkt !== 'demo' && !LIZ.aktiv && !!LIZ.abgelaufen; MODE = gemerkt === 'demo' || !LIZ.aktiv ? 'demo' : 'live'; const st = await DB.get('kv', stateKey()); if (st) S = migrate(st); else if (MODE === 'demo') { S = buildDemoState(); await flushSave(); } }
+  let betaVorbei = false, vorUpdateZurueck = false;
+  try { await DB.open(); const gemerkt = await DB.get('kv', 'mode'); betaVorbei = gemerkt !== 'demo' && !LIZ.aktiv && !!LIZ.abgelaufen; MODE = gemerkt === 'demo' || !LIZ.aktiv ? 'demo' : 'live'; vorUpdateZurueck = await vorUpdatePruefen(); const st = await DB.get('kv', stateKey()); if (st) S = migrate(st); else if (MODE === 'demo') { S = buildDemoState(); await flushSave(); } }
   catch (e) { DB.db = null; document.body.insertAdjacentHTML('afterbegin', '<div class="banner red" style="margin:0;border-radius:0">Lokaler Speicher nicht verfügbar – bitte mit Google Chrome oder Microsoft Edge öffnen. Änderungen werden sonst nicht gespeichert.</div>'); }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
   document.body.classList.toggle('is-demo', MODE === 'demo');
@@ -4478,6 +4519,7 @@ function initBuero(){
   // Beta: Ablauf melden (wer zuletzt live war), Erinnerung 7 Tage vorher, stündlich neu prüfen
   if (betaVorbei) { let n = 0; const t = setInterval(() => { if (++n > 60 || MODE !== 'demo' || !LIZ.abgelaufen) return clearInterval(t); if (!$('#modal')) { clearInterval(t); lizenzSperre(); } }, 2000); }
   setTimeout(betaErinnern, 3000);
+  if (vorUpdateZurueck) setTimeout(() => { toast('Daten vom Stand vor dem Update wiederhergestellt'); if (window.ohMelden) ohMelden({typ: 'info', title: 'Daten vom Stand vor dem Update wiederhergestellt', lines: ['Beim Update wurde nicht alles gespeichert. Home Office hat die Kopie von vor dem Update zurückgespielt.'], key: 'vor-update:' + Date.now()}); }, 2500);
   setInterval(lizenzWache, 60 * 60 * 1000);
 })();
 </script>

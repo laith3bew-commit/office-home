@@ -51,6 +51,10 @@ function makeTray() {
   trayMenu();
   tray.on('click', showWin);
 }
+// Einrichtung abgeschlossen (2.24.1): zusätzlich in oh-prefs.json gemerkt – außerhalb der Datenbank. Dann erscheint der
+// Assistent nie wieder von selbst, auch wenn beim Update etwas aus der Datenbank verloren geht (Leons Wunsch).
+ipcMain.handle('oh:einrichtungGemerkt', () => !!prefsRead().einrichtungFertig);
+ipcMain.handle('oh:einrichtungMerken', () => { const p = prefsRead(); if (!p.einrichtungFertig) { p.einrichtungFertig = new Date().toISOString(); prefsWrite(p); } return true; });
 ipcMain.handle('oh:setAppName', (e, n) => { n = String(n || '').trim().slice(0, 40); const p = prefsRead(); if ((p.appName || '') !== n) { p.appName = n; prefsWrite(p); trayMenu(); } return true; });
 require('./lizenz-main.js')({ ipcMain, prefsRead, prefsWrite });
 require('./system-main.js')({ ipcMain });
@@ -159,7 +163,7 @@ function getUpdater() {
   if (updater) return updater;
   updater = require('electron-updater').autoUpdater;
   updater.autoDownload = false;
-  updater.autoInstallOnAppQuit = true;
+  updater.autoInstallOnAppQuit = false; // nur über „Installieren“ (mit Datenschutz), nie still beim Beenden
   const send = (type, data) => { if (win && !win.isDestroyed()) win.webContents.send('oh:update', Object.assign({ type }, data || {})); };
   updater.on('update-available', i => send('available', { version: i.version, notes: typeof i.releaseNotes === 'string' ? i.releaseNotes : '' }));
   updater.on('update-not-available', () => send('none', { version: app.getVersion() }));
@@ -185,7 +189,32 @@ ipcMain.handle('oh:updateDownload', async () => {
   } finally { if (updToken === token) updToken = null; }
 });
 ipcMain.handle('oh:updateAbbrechen', () => { if (!updToken) return { ok: false }; updToken.cancel(); return { ok: true }; });
-ipcMain.handle('oh:updateInstall', () => { quitting = true; setImmediate(() => getUpdater().quitAndInstall(true, true)); return { ok: true }; });
+// Schutz der Daten beim Update (2.24.1): Beim Update 2.23.1 → 2.24.0 wurde das Programm beendet, während die
+// IndexedDB noch schrieb – beim nächsten Start fehlte die letzte Stunde. Darum: (1) die Oberfläche legt vorher eine
+// vollständige Kopie ab (vor-update.json), (2) schließt ihre Datenbank, (3) erst nach einer Wartezeit wird beendet und
+// installiert. Beim ersten Start danach vergleicht die Oberfläche und spielt die Kopie zurück, falls etwas fehlt.
+const VOR_UPDATE = () => path.join(app.getPath('userData'), 'vor-update.json');
+const VOR_UPDATE_ALT = () => path.join(app.getPath('userData'), 'vor-update-letzte.json');
+ipcMain.handle('oh:vorUpdateSichern', (e, text) => {
+  try {
+    const tmp = VOR_UPDATE() + '.teil'; const fd = fs.openSync(tmp, 'w');
+    try { fs.writeSync(fd, String(text)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, VOR_UPDATE()); return { ok: true };
+  } catch (err) { return { ok: false, message: String(err && err.message || err) }; }
+});
+ipcMain.handle('oh:vorUpdateLesen', () => {
+  try { if (!fs.existsSync(VOR_UPDATE())) return null; return fs.readFileSync(VOR_UPDATE(), 'utf8'); } catch (e) { return null; }
+});
+ipcMain.handle('oh:vorUpdateErledigt', () => {
+  try { if (fs.existsSync(VOR_UPDATE())) { try { fs.rmSync(VOR_UPDATE_ALT(), { force: true }); } catch (e) {} fs.renameSync(VOR_UPDATE(), VOR_UPDATE_ALT()); } return { ok: true }; }
+  catch (e) { return { ok: false, message: String(e && e.message || e) }; }
+});
+ipcMain.handle('oh:updateInstall', async () => {
+  quitting = true;
+  try { await require('electron').session.defaultSession.flushStorageData(); } catch (e) {}
+  await new Promise(r => setTimeout(r, 2500)); // Datenbank hat Zeit, sich zu schließen
+  setImmediate(() => getUpdater().quitAndInstall(true, true)); return { ok: true };
+});
 
 // ---------- Gedächtnis (Memory-Engine) ----------
 // Lesen über den offiziellen Befehl „mem search“ (die Wände der Engine gelten über --cwd),
