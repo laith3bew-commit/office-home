@@ -1,4 +1,4 @@
-/* Home Office für Android – Brücke (Phase 2)
+/* Home Office für Android und iPhone (Web-App) – Brücke (Phase 2, iPhone ab 2.25)
    Bildet auf dem Handy/Tablet `window.officeHome` nach (wie preload.js am Computer), damit dieselbe Oberfläche läuft.
    Wird von mobil/vorbereiten.js früh im <head> eingesetzt – nur in der App, nie im Desktop-Programm.
    - Kopplung: QR-Code vom Computer (homeoffice:http://IP:Port/k?t=…#<Einmal-Schlüssel>) → Paket (Lizenz, Sync-Schlüssel, Google …),
@@ -8,9 +8,14 @@
    Tests ohne Handy: localStorage „oh-mobil-test“ = URL einer Drive-Attrappe (Token „test“). */
 (() => {
   const nativ = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const web = !nativ && !!window.OH_WEBAPP; // 2.25: iPhone/iPad – Web-App in Safari (mobil/iphone, GitHub Pages)
   const TEST = nativ ? '' : (localStorage.getItem('oh-mobil-test') || ''); // nur außerhalb der App (Tests im Browser/Electron)
-  if (!nativ && !TEST) return;
-  document.documentElement.classList.add('mobil');
+  if (!nativ && !TEST && !web) return;
+  // Kopplungs-Link vom Computer: …/#k=<iv|tag|daten>.<schlüssel>. Sofort aus der Adresse nehmen (die Oberfläche nutzt den Anker für Seiten).
+  let linkCode = null;
+  { const m = /^#k=([A-Za-z0-9_-]{40,})\.([A-Za-z0-9_-]{40,})$/.exec(location.hash || ''); if (m) { linkCode = { daten: m[1], key: m[2] }; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } }
+  const standalone = () => !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+  document.documentElement.classList.add('mobil'); if (web) document.documentElement.classList.add('ios');
   const VERSION = window.OH_MOBIL_VERSION || '0.0.0';
   const API = TEST || 'https://www.googleapis.com';
   const PUBLIC_KEY_B64 = (TEST && localStorage.getItem('oh-mobil-test-pk')) || 'MCowBQYDK2VwAyEAwRF6jpiWDILNuYIq+WU4GVW1tcU2/F6KKq5txZ07eHA=';
@@ -142,7 +147,7 @@
 
   /* ---------- Kopplung ---------- */
   async function geraetId() { let id = await kv.get('geraetId'); if (!id) { id = 'm_' + b64.zu(crypto.getRandomValues(new Uint8Array(9))).replace(/[^A-Za-z0-9]/g, '').slice(0, 12); await kv.set('geraetId', id); } return id; }
-  const istTablet = () => Math.min(screen.width, screen.height) >= 600;
+  const istTablet = () => Math.min(screen.width, screen.height) >= 600 || /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   async function hole(url) {
     const H = nativ && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
     if (H) { const r = await H.request({ url, method: 'GET', connectTimeout: 8000, readTimeout: 15000 }); return { status: r.status, json: typeof r.data === 'string' ? JSON.parse(r.data || '{}') : r.data || {} }; }
@@ -177,14 +182,28 @@
     try {
       const key = await crypto.subtle.importKey('raw', b64.von(m[2]), 'AES-GCM', false, ['decrypt']);
       const klar = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64.von(r.json.iv) }, key, verbinde(b64.von(r.json.daten), b64.von(r.json.tag)));
-      const paket = JSON.parse(dec.decode(klar));
-      if (!(paket.syncKey || paket.geraetKey) || !paket.geraet) throw new Error('unvollständig');
-      await kv.set('kopplung', paket); P = paket; schl = null;
-      if (paket.modus === 'geraet') rechteMerken({ profil: paket.profil, rechte: paket.rechte || {}, schluessel: !!paket.schluessel }); else rechteMerken(null);
-      const spr = ['de', 'ar', 'en'].includes(paket.sprache) ? paket.sprache : 'de';
-      localStorage.setItem('oh-lang', spr); localStorage.setItem('oh-lang-gewaehlt', '1'); localStorage.setItem('oh-neu-gesehen', VERSION);
-      return { ok: true, pcName: paket.pcName };
+      return await paketSpeichern(JSON.parse(dec.decode(klar)));
     } catch (e) { return { ok: false, message: 'Die Antwort des Computers konnte nicht gelesen werden. Bitte neu koppeln.' }; }
+  }
+  async function paketSpeichern(paket) {
+    if (!(paket.syncKey || paket.geraetKey) || !paket.geraet) throw new Error('unvollständig');
+    await kv.set('kopplung', paket); P = paket; schl = null;
+    if (paket.modus === 'geraet') rechteMerken({ profil: paket.profil, rechte: paket.rechte || {}, schluessel: !!paket.schluessel }); else rechteMerken(null);
+    const spr = ['de', 'ar', 'en'].includes(paket.sprache) ? paket.sprache : 'de';
+    localStorage.setItem('oh-lang', spr); localStorage.setItem('oh-lang-gewaehlt', '1'); localStorage.setItem('oh-neu-gesehen', VERSION);
+    return { ok: true, pcName: paket.pcName };
+  }
+  // iPhone: Kopplung über den Link (Paket steckt verschlüsselt im Anker; text = ganzer Link oder nur „daten.schlüssel“)
+  async function koppelnLink(code) {
+    if (typeof code === 'string') { const m = /(?:#k=)?([A-Za-z0-9_-]{40,})\.([A-Za-z0-9_-]{40,})\s*$/.exec(code.trim()); code = m ? { daten: m[1], key: m[2] } : null; }
+    if (!code) return { ok: false, message: 'Das ist kein Kopplungs-Link von Home Office.' };
+    try {
+      const roh = b64.von(code.daten); if (roh.length < 40) throw new Error('kurz');
+      const key = await crypto.subtle.importKey('raw', b64.von(code.key), 'AES-GCM', false, ['decrypt']);
+      const klar = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: roh.subarray(0, 12) }, key, verbinde(roh.subarray(28), roh.subarray(12, 28)));
+      const r = await paketSpeichern(JSON.parse(dec.decode(await strom(new Uint8Array(klar), new DecompressionStream('gzip')))));
+      linkCode = null; return r;
+    } catch (e) { return { ok: false, message: 'Der Link ist unvollständig oder beschädigt. Bitte am Computer einen neuen QR-Code erzeugen.' }; }
   }
   // Entkoppeln: Gerät aus der Liste nehmen (wenn möglich) und die Kopie der Daten auf diesem Gerät löschen
   async function entkoppeln(amPcSchonWeg) {
@@ -217,7 +236,7 @@
   if (LN() && nativ) try { LN().addListener('localNotificationActionPerformed', a => { const l = a && a.notification && a.notification.extra && a.notification.extra.link; if (l) location.hash = l; }); } catch (e) {}
 
   window.officeHome = {
-    mobil: true, plattform: 'android',
+    mobil: true, plattform: web ? 'ios' : 'android',
     version: async () => VERSION,
     lizenzStatus,
     setLang: ok, setTheme: ok, setAppName: ok,
@@ -280,5 +299,5 @@
     },
     syncGeraete: async () => { if (geraetModus()) return { ok: true, liste: [] }; try { return { ok: true, liste: (await geraeteLesen()).liste }; } catch (e) { return fehler(e); } }
   };
-  window.ohMobil = { bereit, geraetModus, gekoppelt: () => bereit.then(() => !!P), paket: () => P, koppeln, entkoppeln, istTablet, nativ, test: !!TEST };
+  window.ohMobil = { bereit, geraetModus, gekoppelt: () => bereit.then(() => !!P), paket: () => P, koppeln, koppelnLink, linkCode: () => linkCode, standalone, entkoppeln, istTablet, nativ, web, test: !!TEST };
 })();

@@ -379,7 +379,8 @@
   .syncbtn.fehler .sydot{display:block}.syncbtn.fehler .sy-pf,.syncbtn.laeuft .sy-pf{display:none}.syncbtn.laeuft svg{animation:syDreh 1.6s linear infinite}
   @keyframes syDreh{0%{opacity:1}50%{opacity:.35}100%{opacity:1}}
   .sygeraet{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.sygeraet>.grow{flex:1;min-width:0}.sygeraet:first-child{border-top:0}
-  .syqr{display:block;width:320px;height:320px;max-width:100%;margin:10px auto;border-radius:14px;background:#fff;padding:8px}`;
+  .syqr{display:block;width:320px;height:320px;max-width:100%;margin:10px auto;border-radius:14px;background:#fff;padding:8px}
+  .syschritte{margin:10px 0;padding-inline-start:20px;line-height:1.5}.syschritte li{margin:4px 0}`;
   document.head.appendChild(st);
 
   /* ---------- Einstellungen → Synchronisation & Geräte ---------- */
@@ -406,7 +407,7 @@
       ${s.an ? `<button class="btn sm" data-act="syncJetzt" ${SY.laeuft ? 'disabled' : ''}>${icon('update')}${T('Jetzt synchronisieren', 'زامن هلق', 'Sync now')}</button>` : ''}<span class="small muted">${zust}</span></div>
       ${s.an && SY.fremd && !SY.laeuft ? `<div class="banner" style="margin:12px 0 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:220px">${T('Auf Google Drive liegen noch Daten einer früheren Installation (mit einem anderen Schlüssel). Solange sie dort liegen, kann nichts abgeglichen werden und Handys bekommen keine Daten.', 'على Google Drive في بيانات من تثبيت قديم (بمفتاح تاني). طول ما هي موجودة ما في تزامن والموبايلات ما بيوصلها شي.', 'Google Drive still holds data from an earlier installation (with a different key). While it is there, nothing can sync and phones receive no data.')}</div><button class="btn sm dan" data-act="syncAltWeg">${icon('loeschen')}${T('Alte Daten löschen und neu beginnen', 'امحي البيانات القديمة وبلّش من جديد', 'Delete old data and start over')}</button></div>` : ''}</div>
       ${s.an ? `<div class="card"><h3>${icon('handy')}${T('Geräte', 'الأجهزة', 'Devices')}</h3><p class="small muted" style="margin-top:0">${T('Jedes Handy oder Tablet braucht deine Bestätigung. Du wählst dabei ein Profil und für jeden Bereich, was das Gerät sehen oder ändern darf. Es sieht nur, was du freigibst.', 'كل موبايل أو تابلت بدو موافقتك. بتختار بروفايل وبتحدد لكل قسم شو بيقدر الجهاز يشوف أو يعدّل. ما بيشوف غير يلي بتسمحله فيه.', 'Every phone or tablet needs your confirmation. You choose a profile and, for each area, what the device may see or change. It only sees what you allow.')}</p>
-        ${liste}<div style="margin-top:12px"><button class="btn pri" data-act="syncKoppeln">${icon('qr')}${T('Handy / Tablet koppeln', 'ربط موبايل / تابلت', 'Pair phone / tablet')}</button></div>
+        ${liste}<div style="margin-top:12px"><button class="btn pri" data-act="syncKoppeln">${icon('qr')}${T('Handy / Tablet koppeln', 'ربط موبايل / تابلت', 'Pair phone / tablet')}</button> ${OH.syncIphoneKoppeln ? `<button class="btn" data-act="syncIphone">${icon('handy')}${T('iPhone / iPad koppeln', 'ربط آيفون / آيباد', 'Pair iPhone / iPad')}</button>` : ''}</div>
         <p class="small muted" style="margin:12px 0 0">${T('Die Android-App gibt es auf der ', 'تطبيق الأندرويد موجود على ', 'Get the Android app from the ')}<a href="https://github.com/laith3bew-commit/office-home/releases/latest" target="_blank">${T('Download-Seite', 'صفحة التنزيل', 'download page')}</a>.</p></div>` : ''}
       ${konf.length ? `<div class="card"><h3>${icon('achtung')}${T('Gleichzeitige Änderungen', 'تعديلات بنفس الوقت', 'Simultaneous changes')}</h3><p class="small muted" style="margin-top:0">${T('Diese Einträge wurden auf zwei Geräten geändert. Behalten wurde die spätere Änderung – hier kannst du die andere Fassung zurückholen.', 'هالعناصر تغيّرت على جهازين. انحفظ التعديل الأحدث – من هون فيك ترجّع النسخة التانية.', 'These entries were changed on two devices. The later change was kept – here you can bring back the other version.')}</p>
         ${konf.map(k => `<div class="sygeraet"><div class="grow"><b>${esc(k.titel)}</b><div class="small muted">${zeit(k.at)} · ${k.von === 'hier' ? T('Fassung von diesem Computer', 'النسخة من هالكمبيوتر', 'Version from this computer') : T('Fassung vom anderen Gerät', 'النسخة من الجهاز التاني', 'Version from the other device')}</div></div><button class="btn sm" data-act="syncKonfliktZurueck" data-id="${k.id}">${T('Diese Fassung wiederherstellen', 'رجّع هالنسخة', 'Restore this version')}</button><button class="btn sm" data-act="syncKonfliktWeg" data-id="${k.id}">${icon('schliessen')}</button></div>`).join('')}</div>` : ''}`;
@@ -458,6 +459,7 @@
         ok: async w => { const r = await OH.syncGeraetAendern(x.id, { profil: w.profil, rechte: w.rechte, sprache: w.sprache }); if (!r.ok) return ohHinweis(r.message); closeModal(); await geraeteLaden(); planen(300); toast(T('Rechte gespeichert', 'انحفظت الصلاحيات', 'Rights saved')); } });
     },
     syncKoppeln: () => koppeln(''),
+    syncIphone: () => iphoneKoppeln(),
     async syncEntkoppeln() {
       if (!window.ohMobil) return;
       if (!(await ohFrage(T('Dieses Gerät entkoppeln? Die Kopie deiner Daten auf diesem Gerät wird gelöscht – am Computer bleibt alles erhalten.', 'بدك تفصل هالجهاز؟ نسخة بياناتك على هالجهاز رح تنمسح – عالكمبيوتر كل شي بيضل.', 'Unpair this device? The copy of your data on this device will be deleted – everything stays on the computer.'), { gefahr: true, bestaetigen: 'wischen', ja: 'Entkoppeln' }))) return;
@@ -544,6 +546,33 @@
     if (!r.ok) return ohHinweis(r.message);
     fenster(`<p class="small" style="margin-top:0">${T('Öffne Home Office auf dem Handy oder Tablet und scanne diesen Code. Beide Geräte müssen im selben WLAN sein.', 'افتح Home Office عالموبايل أو التابلت وصوّر هالكود. لازم الجهازين يكونوا على نفس الواي فاي.', 'Open Home Office on the phone or tablet and scan this code. Both devices must be on the same Wi-Fi.')}</p>
       <img class="syqr" src="${r.qr}" alt="QR"><p class="small muted" style="text-align:center">${T('Gültig 10 Minuten, nur einmal.', 'صالح 10 دقايق، ولمرة وحدة.', 'Valid for 10 minutes, once.')}</p>`);
+  }
+  // 2.25: iPhone/iPad als Web-App – Rechte wählen, dann QR-Code mit Link (kein gemeinsames WLAN nötig)
+  function iphoneKoppeln() {
+    if (SY.fremd) return ohHinweis(T('Zuerst die alten Daten auf Google Drive löschen („Alte Daten löschen und neu beginnen“).', 'أول شي امحي البيانات القديمة على Google Drive.', 'First delete the old data on Google Drive.'));
+    const id = 'i_' + Math.random().toString(36).slice(2, 12);
+    rechteFenster({ titel: T('iPhone / iPad koppeln', 'ربط آيفون / آيباد', 'Pair iPhone / iPad'), g: { rechte: RECHTE_STD }, mitSchluessel: true, knopf: T('QR-Code erzeugen', 'اعمل كود QR', 'Create QR code'),
+      kopf: `<p class="small" style="margin-top:0">${T('Auf dem iPhone läuft Home Office als Web-App in Safari. Wähle zuerst, was das Gerät sehen und ändern darf.', 'عالآيفون Home Office بيشتغل كتطبيق ويب بـ Safari. اختار أول شي شو بيقدر الجهاز يشوف ويعدّل.', 'On the iPhone, Home Office runs as a web app in Safari. First choose what the device may see and change.')}</p>
+        <label class="small"><b>${T('Name des Geräts', 'اسم الجهاز', 'Device name')}</b><input id="syIName" maxlength="60" value="iPhone" style="margin-top:4px"></label>`,
+      ok: async (w, msg) => {
+        const name = ((document.getElementById('syIName') || {}).value || 'iPhone').trim() || 'iPhone';
+        const neu = Object.assign({ id, name, modus: 'geraet' }, w), doc = fuerDoc(neu, 0);
+        if (!w.schluessel) msg(T('Bitte die Google-Anmeldung im Browser bestätigen …', 'أكّد دخول غوغل بالمتصفح …', 'Please confirm the Google sign-in in the browser …'));
+        const r = await OH.syncIphoneKoppeln(Object.assign({ id, name, fuer: JSON.stringify(Object.assign({ zeit: new Date().toISOString() }, doc)) }, w));
+        if (!r.ok) return msg(r.message);
+        SY.lok.geraeteSeq = SY.lok.geraeteSeq || {}; SY.lok.fuerHash = SY.lok.fuerHash || {}; SY.lok.geraeteSeq[id] = 0; SY.lok.fuerHash[id] = h(doc); lokSpeichern();
+        closeModal(); const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'modal';
+        bg.innerHTML = `<div class="modal" style="width:min(520px,94vw)"><h3>${icon('handy')}${T('iPhone / iPad koppeln', 'ربط آيفون / آيباد', 'Pair iPhone / iPad')}</h3><div style="padding:0 22px 6px" id="syIphone">
+          <img class="syqr" src="${r.qr}" alt="QR" style="width:min(340px,80vw);height:auto">
+          <ol class="small syschritte"><li>${T('Öffne die Kamera des iPhones und richte sie auf diesen Code. Tippe auf den Link – er öffnet sich in Safari.', 'افتح كاميرا الآيفون ووجّهها على هالكود. اكبس عالرابط – بينفتح بـ Safari.', 'Open the iPhone camera and point it at this code. Tap the link – it opens in Safari.')}</li>
+            <li>${T('In Safari unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.', 'بـ Safari اكبس تحت على «مشاركة»، وبعدين «إضافة إلى الشاشة الرئيسية».', 'In Safari, tap “Share”, then “Add to Home Screen”.')}</li>
+            <li>${T('Home Office ab jetzt über das neue Symbol auf dem Home-Bildschirm öffnen.', 'من هلق افتح Home Office من الأيقونة الجديدة عالشاشة الرئيسية.', 'From now on, open Home Office from the new icon on the Home Screen.')}</li></ol>
+          <p class="small muted">${T('Der Code enthält den Zugang für genau dieses Gerät. Zeige ihn niemand anderem und schließe das Fenster danach. Abmelden kannst du das Gerät jederzeit hier in der Geräteliste.', 'الكود فيه الدخول لهالجهاز بس. لا توريه لحدا وسكّر الشباك بعدين. فيك تفصل الجهاز بأي وقت من قائمة الأجهزة هون.', 'The code contains access for exactly this device. Do not show it to anyone else and close this window afterwards. You can remove the device at any time in the device list here.')}</p></div>
+          <div class="acts"><span class="sp"></span><button class="btn pri" data-sy="zu">${T('Fertig', 'خلص', 'Done')}</button></div></div>`;
+        document.body.appendChild(bg);
+        bg.addEventListener('click', ev => { if (ev.target.closest('[data-sy=zu]')) closeModal(); });
+        geraeteLaden();
+      } });
   }
   if (OH.onSyncGekoppelt) OH.onSyncGekoppelt(g => {
     const box = document.getElementById('syKoppel');

@@ -1,4 +1,4 @@
-/* Home Office für Android – Oberfläche (Phase 2): Kopplungsbildschirm, untere Leiste mit „Mehr“, Zeile „Synchronisiert vor …“,
+/* Home Office für Android und iPhone (Web-App) – Oberfläche (Phase 2): Kopplungsbildschirm, untere Leiste mit „Mehr“, Zeile „Synchronisiert vor …“,
    Herunterziehen zum Synchronisieren. Läuft nur mit der Brücke (mobil-bruecke.js), am Ende von <body> eingesetzt. */
 (() => {
   if (!window.ohMobil) return;
@@ -21,6 +21,7 @@
       ${inaktiv ? `<p class="mob-t">${e(info || T('Der Computer ist nicht aktiviert.', 'الكمبيوتر مش مفعّل.', 'The computer is not activated.'))}</p>
         <p class="mob-s">${T('Aktiviere Home Office am Computer und kopple dieses Gerät danach neu.', 'فعّل Home Office عالكمبيوتر وبعدين اربط هالجهاز من جديد.', 'Activate Home Office on the computer, then pair this device again.')}</p>
         <button class="mob-btn" data-mk="neu">${T('Neu koppeln', 'ربط من جديد', 'Pair again')}</button>`
+      : M.web ? iphoneSchirm()
       : `<p class="mob-t">${T('Mit deinem Computer koppeln', 'اربط مع الكمبيوتر تبعك', 'Pair with your computer')}</p>
         <ol class="mob-s"><li>${T('Am Computer: Einstellungen → Synchronisation & Geräte → „Handy / Tablet koppeln“.', 'عالكمبيوتر: الإعدادات ← التزامن والأجهزة ← «ربط موبايل / تابلت».', 'On the computer: Settings → Sync & devices → “Pair phone / tablet”.')}</li>
           <li>${T('Beide Geräte im selben WLAN.', 'الجهازين على نفس الواي فاي.', 'Both devices on the same Wi-Fi.')}</li>
@@ -29,10 +30,37 @@
         <div class="mob-cam" id="mkCam" hidden><video id="mkVid" playsinline muted></video><span class="mob-rahmen"></span></div>
         <p class="mob-msg" id="mkMsg" role="status"></p>
         <button class="mob-btn" data-mk="scan" id="mkScan">${T('Code scannen', 'امسح الكود', 'Scan code')}</button>`}
-      <div class="mob-koppupd" id="mobUpd" data-s="">${updHTML()}</div>
+      ${M.web ? '' : `<div class="mob-koppupd" id="mobUpd" data-s="">${updHTML()}</div>`}
       <p class="mob-fuss">${T('Deine Daten kommen verschlüsselt über dein eigenes Google Drive. Der Tresor bleibt am Computer.', 'بياناتك بتوصل مشفّرة عن طريق Google Drive تبعك. الخزنة بتضل عالكمبيوتر.', 'Your data arrives encrypted via your own Google Drive. The vault stays on the computer.')}</p></div>`;
     document.documentElement.classList.add('mobsperre');
     if (!UPD.geprueft) setTimeout(() => updPruefen(true), 600);
+  }
+  // 2.25: iPhone/iPad (Web-App). Mit Link aus dem QR-Code: in Safari erst zum Home-Bildschirm hinzufügen (eigener, dauerhafter Speicher), dort koppeln.
+  function iphoneSchirm() {
+    const link = M.linkCode();
+    if (link && !M.standalone()) return `<p class="mob-t">${T('Fast geschafft!', 'قربنا نخلص!', 'Almost done!')}</p>
+        <ol class="mob-s"><li>${T('Tippe unten auf „Teilen“', 'اكبس تحت على «مشاركة»', 'Tap “Share” below')} <span class="mob-teilen" aria-hidden="true">⬆</span></li>
+          <li>${T('Wähle „Zum Home-Bildschirm“ und tippe auf „Hinzufügen“.', 'اختار «إضافة إلى الشاشة الرئيسية» وكبوس «إضافة».', 'Choose “Add to Home Screen” and tap “Add”.')}</li>
+          <li>${T('Öffne Home Office über das neue Symbol. Die Kopplung passiert dort automatisch.', 'افتح Home Office من الأيقونة الجديدة. الربط بيصير هناك لحالو.', 'Open Home Office from the new icon. Pairing happens there automatically.')}</li></ol>
+        <p class="mob-msg" id="mkMsg" role="status"></p>
+        <button class="mob-btn mob-btn2" data-mk="hier">${T('Lieber hier in Safari benutzen', 'بفضّل استعملو هون بـ Safari', 'Use it here in Safari instead')}</button>
+        <p class="mob-fuss">${T('Tipp: Über das Symbol auf dem Home-Bildschirm bleiben deine Daten dauerhaft gespeichert. Safari löscht Daten von Webseiten, die man länger nicht öffnet.', 'نصيحة: من الأيقونة عالشاشة الرئيسية بياناتك بتضل محفوظة. Safari بيمحي بيانات المواقع اللي ما بتنفتح لفترة.', 'Tip: via the Home Screen icon your data stays stored. Safari deletes data of websites that are not opened for a while.')}</p>`;
+    if (link) { setTimeout(() => koppelnLinkJetzt(), 50); return `<p class="mob-t">${T('Koppeln …', 'عم يربط …', 'Pairing …')}</p><p class="mob-msg" id="mkMsg" role="status"></p>`; }
+    return `<p class="mob-t">${T('Mit deinem Computer koppeln', 'اربط مع الكمبيوتر تبعك', 'Pair with your computer')}</p>
+        <ol class="mob-s"><li>${T('Am Computer: Einstellungen → Synchronisation & Geräte → „iPhone / iPad koppeln“.', 'عالكمبيوتر: الإعدادات ← التزامن والأجهزة ← «ربط آيفون / آيباد».', 'On the computer: Settings → Sync & devices → “Pair iPhone / iPad”.')}</li>
+          <li>${T('Den QR-Code mit der Kamera des iPhones scannen und den Link öffnen.', 'صوّر كود QR بكاميرا الآيفون وافتح الرابط.', 'Scan the QR code with the iPhone camera and open the link.')}</li></ol>
+        <details class="mob-s"><summary>${T('Link von Hand einfügen', 'لصق الرابط يدوياً', 'Paste the link by hand')}</summary>
+          <textarea id="mkLink" rows="3" style="width:100%;margin-top:8px" placeholder="https://…#k=…"></textarea>
+          <button class="mob-btn" data-mk="link" style="margin-top:8px">${T('Koppeln', 'اربط', 'Pair')}</button></details>
+        <p class="mob-msg" id="mkMsg" role="status"></p>`;
+  }
+  async function koppelnLinkJetzt(text) {
+    meldung(T('Koppeln …', 'عم يربط …', 'Pairing …'));
+    const r = await M.koppelnLink(text || M.linkCode());
+    if (!r.ok) return meldung(T(r.message, 'ما زبط الربط. اعمل كود QR جديد عالكمبيوتر.', r.message), true);
+    meldung(T(`Gekoppelt mit „${r.pcName}“. Daten werden geladen …`, `انربط مع «${r.pcName}». عم يحمّل البيانات …`, `Paired with “${r.pcName}”. Loading data …`));
+    try { if (window.DB && DB.db) await DB.put('kv', 'mode', 'live'); } catch (x) {}
+    setTimeout(() => { location.hash = '#/dashboard'; location.reload(); }, 900);
   }
   const meldung = (t, fehler) => { const m = document.getElementById('mkMsg'); if (m) { m.textContent = t; m.classList.toggle('err', !!fehler); } };
   async function koppelnMit(text) {
@@ -49,7 +77,7 @@
   async function scannen() {
     const box = document.getElementById('mkCam'), v = document.getElementById('mkVid'), b = document.getElementById('mkScan');
     try { strom = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false }); }
-    catch (x) { return meldung(T('Kein Zugriff auf die Kamera. Bitte in den Android-Einstellungen erlauben.', 'ما في إذن للكاميرا. اسمح فيه من إعدادات أندرويد.', 'No camera access. Please allow it in the Android settings.'), true); }
+    catch (x) { return meldung(T(M.web ? 'Kein Zugriff auf die Kamera. Bitte in den iPhone-Einstellungen erlauben.' : 'Kein Zugriff auf die Kamera. Bitte in den Android-Einstellungen erlauben.', 'ما في إذن للكاميرا. اسمح فيه من إعدادات أندرويد.', 'No camera access. Please allow it in the Android settings.'), true); }
     box.hidden = false; b.disabled = true; v.srcObject = strom; await v.play().catch(() => {}); laeuft = true;
     meldung(T('Halte die Kamera auf den QR-Code am Computer.', 'وجّه الكاميرا على كود QR عالكمبيوتر.', 'Point the camera at the QR code on the computer.'));
     // BarcodeDetector nur, wenn er QR wirklich kann (Fire-Tablets ohne Google-Dienste melden ihn, werfen aber bei detect()) – sonst jsQR
@@ -76,6 +104,8 @@
     const b = ev.target.closest('[data-mk]'); if (!b) return;
     if (b.dataset.mk === 'scan') scannen();
     if (b.dataset.mk === 'neu') M.entkoppeln(false);
+    if (b.dataset.mk === 'hier') koppelnLinkJetzt();
+    if (b.dataset.mk === 'link') koppelnLinkJetzt((document.getElementById('mkLink') || {}).value || '');
   });
 
   /* ---------- untere Leiste + „Mehr“ ---------- */
@@ -151,6 +181,7 @@
   const neuer = (a, b) => { const x = vz(a), y = vz(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
   const plugin = () => window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AppUpdate;
   function updHTML() {
+    if (M.web) return `<h3>${ic('update')}${T('Updates', 'التحديثات', 'Updates')}</h3><p class="small">${T('Die Web-App aktualisiert sich von selbst, sobald eine neue Version erscheint. Version', 'تطبيق الويب بيتحدّث لحالو لما تطلع نسخة جديدة. النسخة', 'The web app updates itself when a new version is released. Version')} ${e(window.OH_MOBIL_VERSION || '')}</p>`;
     const ich = window.OH_MOBIL_VERSION || '';
     let z = `<h3>${ic('update')}${T('App-Update', 'تحديث التطبيق', 'App update')}</h3><p class="small muted">${T('Installierte Version', 'النسخة المثبّتة', 'Installed version')}: <b>${ich}</b></p>`;
     if (UPD.laeuft) z += `<p class="small">${T('Suche nach Updates …', 'عم دوّر على تحديث …', 'Checking for updates …')}</p>`;
@@ -189,6 +220,7 @@
     k.dataset.s = sl; k.innerHTML = updHTML();
   }
   async function updPruefen(still) {
+    if (M.web) { UPD.geprueft = true; return; }
     if (UPD.laeuft || UPD.laden) return; UPD.laeuft = true; UPD.fehler = ''; updZeigen();
     const vorher = UPD.neu && UPD.neu.version;
     try {
@@ -464,7 +496,7 @@
       if (a === 'weg' && s) { SC.seiten.splice(Number(b.dataset.i), 1); return render(); }
       if (a === 'senden' && SC.seiten.length && !SC.sendet) {
         SC.sendet = true; render();
-        const h = window.ohLade ? window.ohLade.start('Upload …') : null; // auf dem Handy bewusst die große Welle (ladeStart ruht dort) let tick = null;
+        const h = window.ohLade ? window.ohLade.start('Upload …') : null; let tick = null; // auf dem Handy bewusst die große Welle (ladeStart ruht dort)
         try {
           const bilder = [];
           for (const [i, x] of SC.seiten.entries()) { if (h) h.prozent(0.45 * i / SC.seiten.length); await new Promise(r => setTimeout(r, 30)); const c = seiteFertig(x, 2480); const bl = await new Promise(rs => c.toBlob(rs, 'image/jpeg', x.mode === 'dok' ? 0.82 : 0.9)); bilder.push({ u8: new Uint8Array(await bl.arrayBuffer()), w: c.width, h: c.height }); }

@@ -312,6 +312,43 @@ module.exports = function setupSync({ app, ipcMain, kal, prefsRead, prefsWrite, 
       return { ok: true, qr, url, bis: kopp.bis };
     } catch (err) { koppStop(); return fehler(err); }
   });
+  // Gerät anlegen (gemeinsam für Android-Anfrage und iPhone-Link): Geräteschlüssel, Eintrag in geraete.enc, erste Fassung fuer-<id>.enc, Paket
+  async function geraetAnlegen(g, a, nochGueltig) {
+    const p = prefsRead(), s = kal.secrets(), c = kal.gClient();
+    let refresh = c.refresh;
+    if (!a.schluessel) { const r = await appdataAnmeldung(); if (!r.ok) return { ok: false, message: r.message }; refresh = r.refresh; }
+    if (nochGueltig && !nochGueltig()) return { ok: false, message: 'Die Anfrage ist abgelaufen.' };
+    const key = crypto.randomBytes(32);
+    kal.setSecret('geraet:' + g.id, key.toString('base64'));
+    const eintrag = Object.assign({}, g, { seit: new Date().toISOString(), modus: 'geraet', profil: String(a.profil || 'alle'), rechte: a.rechte || {}, schluessel: !!a.schluessel, sprache: /^(de|en|ar)$/.test(a.sprache || '') ? a.sprache : (p.lang || 'de') });
+    const gl = await geraeteLesen(); await geraeteSchreiben(gl.f, gl.liste.filter(x => x.id !== g.id).concat(eintrag));
+    for (const n of ['fuer-', 'von-']) { const alt = await finde(n + g.id + '.enc'); if (alt) await loeschen(alt.id); }
+    await schreiben('fuer-' + g.id + '.enc', verpacken(Buffer.from(String(a.fuer || '{}'), 'utf8'), key));
+    const paket = { v: 2, modus: 'geraet', lizenz: p.lizenz || '', pc: lizenz.geraeteId(), pcName: os.hostname(), geraetKey: key.toString('base64'),
+      google: { id: c.id, secret: c.secret, refresh, email: p.gEmail || '' }, sprache: eintrag.sprache, geraet: eintrag, profil: eintrag.profil, rechte: eintrag.rechte, schluessel: !!a.schluessel };
+    if (a.schluessel) Object.assign(paket, { gemini: s.gemini || '', geminiModell: p.kiModel || '', mail: (p.mail || []).map(m => Object.assign({}, m, { passwort: s['mail:' + m.id] || '' })) });
+    return { ok: true, paket, eintrag };
+  }
+  // 2.25: iPhone (Web-App). Safari darf aus der https-Seite das Heimnetz nicht erreichen → kein Kopplungsserver.
+  // Stattdessen: am PC Profil/Rechte wählen → Gerät sofort anlegen → Paket (gzip, AES-256-GCM, neuer Schlüssel) steht im Link-Anker
+  // https://…/office-home/#k=<iv|tag|daten>.<schlüssel>. Der Anker geht nie an einen Server; der QR-Code wird nur am PC angezeigt.
+  const WEBAPP_URL = 'https://laith3bew-commit.github.io/office-home/';
+  ipcMain.handle('oh:syncIphoneKoppeln', async (e, a) => {
+    try {
+      a = a || {}; const p = prefsRead();
+      if (!p.syncAn || !schluessel()) return { ok: false, message: 'Bitte zuerst die Synchronisation einschalten.' };
+      if (!p.lizenz) return { ok: false, message: 'Das Programm ist noch nicht aktiviert.' };
+      if (!idOk(a.id)) return { ok: false, message: 'Ungültiges Gerät.' };
+      const g = { id: a.id, name: String(a.name || 'iPhone').slice(0, 60), art: 'handy', plattform: 'ios' };
+      const r0 = await geraetAnlegen(g, a); if (!r0.ok) return r0;
+      const key = crypto.randomBytes(32), iv = crypto.randomBytes(12), ci = crypto.createCipheriv('aes-256-gcm', key, iv);
+      const ct = Buffer.concat([ci.update(zlib.gzipSync(Buffer.from(JSON.stringify(r0.paket), 'utf8'), { level: 9 })), ci.final()]);
+      const url = WEBAPP_URL + '#k=' + Buffer.concat([iv, ci.getAuthTag(), ct]).toString('base64url') + '.' + key.toString('base64url');
+      const qr = await require('qrcode').toDataURL(url, { margin: 2, width: 560, errorCorrectionLevel: 'L' });
+      senden('oh:syncGekoppelt', r0.eintrag);
+      return { ok: true, qr, url, geraet: r0.eintrag };
+    } catch (err) { return fehler(err); }
+  });
   // Entscheidung am PC. a = {ok, profil, rechte, schluessel, fuer (JSON der ersten Fassung)}
   ipcMain.handle('oh:syncAnfrageAntwort', async (e, anfrageId, a) => {
     const an = kopp && kopp.anfrage;
@@ -320,19 +357,9 @@ module.exports = function setupSync({ app, ipcMain, kal, prefsRead, prefsWrite, 
     if (!a.ok) { an.status = 'abgelehnt'; clearTimeout(kopp.timer); kopp.timer = setTimeout(koppStop, 30000); return { ok: true }; }
     try {
       an.status = 'pruefe';
-      const p = prefsRead(), s = kal.secrets(), c = kal.gClient();
-      let refresh = c.refresh;
-      if (!a.schluessel) { const r = await appdataAnmeldung(); if (!r.ok) { an.status = 'warten'; return { ok: false, message: r.message }; } refresh = r.refresh; }
-      if (!kopp || kopp.anfrage !== an) return { ok: false, message: 'Die Anfrage ist abgelaufen.' };
-      const key = crypto.randomBytes(32), g = an.geraet;
-      kal.setSecret('geraet:' + g.id, key.toString('base64'));
-      const eintrag = Object.assign({}, g, { seit: new Date().toISOString(), modus: 'geraet', profil: String(a.profil || 'alle'), rechte: a.rechte || {}, schluessel: !!a.schluessel, sprache: /^(de|en|ar)$/.test(a.sprache || '') ? a.sprache : (p.lang || 'de') });
-      const gl = await geraeteLesen(); await geraeteSchreiben(gl.f, gl.liste.filter(x => x.id !== g.id).concat(eintrag));
-      for (const n of ['fuer-', 'von-']) { const alt = await finde(n + g.id + '.enc'); if (alt) await loeschen(alt.id); }
-      await schreiben('fuer-' + g.id + '.enc', verpacken(Buffer.from(String(a.fuer || '{}'), 'utf8'), key));
-      const paket = { v: 2, modus: 'geraet', lizenz: p.lizenz || '', pc: lizenz.geraeteId(), pcName: os.hostname(), geraetKey: key.toString('base64'),
-        google: { id: c.id, secret: c.secret, refresh, email: p.gEmail || '' }, sprache: eintrag.sprache, geraet: eintrag, profil: eintrag.profil, rechte: eintrag.rechte, schluessel: !!a.schluessel };
-      if (a.schluessel) Object.assign(paket, { gemini: s.gemini || '', geminiModell: p.kiModel || '', mail: (p.mail || []).map(m => Object.assign({}, m, { passwort: s['mail:' + m.id] || '' })) });
+      const r0 = await geraetAnlegen(an.geraet, a, () => !!kopp && kopp.anfrage === an);
+      if (!r0.ok) { an.status = 'warten'; return r0; }
+      const { paket, eintrag } = r0;
       const iv = crypto.randomBytes(12), ci = crypto.createCipheriv('aes-256-gcm', kopp.key, iv);
       const ct = Buffer.concat([ci.update(Buffer.from(JSON.stringify(paket), 'utf8')), ci.final()]);
       an.antwort = { iv: iv.toString('base64'), tag: ci.getAuthTag().toString('base64'), daten: ct.toString('base64') }; an.status = 'fertig';

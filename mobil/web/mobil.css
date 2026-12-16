@@ -113,3 +113,10 @@ html.mobsperre #mobLeiste{display:none!important}
 .mob-eckenpunkt{fill:rgba(244,240,232,.35);stroke:#F4F0E8;stroke-width:3}
 .mob-eckenknoepfe{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;max-width:520px}
 .mob-eckenknoepfe .btn{justify-content:center;min-height:42px}
+
+/* iPhone-Web-App (2.25) */
+.mob-btn2{background:transparent!important;border:1px solid rgba(255,255,255,.3)!important;color:inherit!important}
+.mob-teilen{display:inline-grid;place-items:center;width:24px;height:24px;border:1.5px solid currentColor;border-radius:6px;font-size:13px;vertical-align:middle;margin-inline-start:4px}
+#mobKopp details summary{cursor:pointer;opacity:.85}
+#mobKopp textarea{border-radius:10px;padding:8px;font:inherit;font-size:13px;background:rgba(255,255,255,.08);color:inherit;border:1px solid rgba(255,255,255,.2)}
+html.mobil.ios body{-webkit-touch-callout:none}

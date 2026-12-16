@@ -70,6 +70,7 @@ contextBridge.exposeInMainWorld('officeHome', {
   syncGeraetAbmelden: id => ipcRenderer.invoke('oh:syncGeraetAbmelden', id),
   syncKoppeln: ersetze => ipcRenderer.invoke('oh:syncKoppeln', ersetze),
   syncKoppelnStop: () => ipcRenderer.invoke('oh:syncKoppelnStop'),
+  syncIphoneKoppeln: a => ipcRenderer.invoke('oh:syncIphoneKoppeln', a),
   onSyncGekoppelt: cb => ipcRenderer.on('oh:syncGekoppelt', (e, g) => cb(g)),
   onSyncAnfrage: cb => ipcRenderer.on('oh:syncAnfrage', (e, x) => cb(x)),
   syncAnfrageAntwort: (id, a) => ipcRenderer.invoke('oh:syncAnfrageAntwort', id, a),
