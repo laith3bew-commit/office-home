@@ -67,7 +67,8 @@
     if (!r || !r.ok) throw new Error((r && r.message) || 'Gemini hat nicht geantwortet.');
     const res = r.result || {};
     if (it.mailId && !M().some(x => x.id === it.mailId)) { it.status = 'ignoriert'; it.ergebnis = ['E-Mail gelöscht']; return; } // während des Lesens gelöscht
-    it.ki = res; it.personId = personVon(res.person, it.personId); if (res.titel) it.titel = String(res.titel).slice(0, 140); if (res.absender && !it.von) it.von = String(res.absender);
+    it.ki = res; if (!it.personFest) it.personId = personVon(res.person, it.personId); // Ordner-Upload: gewählte Person bleibt
+ if (res.titel) it.titel = String(res.titel).slice(0, 140); if (res.absender && !it.von) it.von = String(res.absender);
     it.schritte = vorschlaege(it, res); it.prio = it.schritte.reduce((p, s) => RANG[s.farbe] > RANG[p] ? s.farbe : p, res.wichtigkeit === 'hoch' ? 'rot' : 'gruen');
     if (res.wichtigkeit === 'hoch') it.prio = 'rot';
     it.status = 'vorschlag'; it.gelesenAm = new Date().toISOString();
@@ -538,7 +539,7 @@
     return origEmpf.apply(this, arguments);
   };
   // Neue Dateien (Upload) gehen in die Kette statt direkt an die KI
-  window.kiAutoDoc = function (d) { if (d && d.fileId && calCfg().ki !== false) neu({ typ: 'datei', titel: d.title, docIds: [d.id], personId: d.personId || '' }); };
+  window.kiAutoDoc = function (d) { if (d && d.fileId && calCfg().ki !== false) neu({ typ: 'datei', titel: d.title, docIds: [d.id], personId: d.personId || '', personFest: !!d.personFest }); };
   window.kiDoc = async function (d, manual) {
     if (!d) return; if (!DESKTOP) return manual && alert('Die KI gibt es nur im installierten Programm.');
     if (MODE === 'demo') return manual && alert('Im Demo-Modus wird nichts an die KI geschickt.');

@@ -341,7 +341,8 @@
     return `<span class="sp" style="flex:1"></span>
       ${ids.length ? `<button class="btn sm" data-act="dpVAlle">${alle ? T('Auswahl aufheben', 'إلغاء الاختيار', 'Clear selection') : T('Alle auswählen', 'اختيار الكل', 'Select all')}</button>` : ''}
       ${n ? `<button class="btn sm" data-act="dpVKopie">${icon('kopieren')}${T('Kopieren', 'نسخ', 'Copy')} (${n})</button>
-        <button class="btn sm" data-act="dpVSchnitt">${T('Ausschneiden', 'قص', 'Cut')} (${n})</button>` : ''}
+        <button class="btn sm" data-act="dpVSchnitt">${T('Ausschneiden', 'قص', 'Cut')} (${n})</button>
+        <button class="btn sm" data-act="dpVWeg">${icon('loeschen')}${T('Löschen', 'حذف', 'Delete')} (${n})</button>` : ''}
       ${aN && a.von !== akt.id ? `<button class="btn sm pri" data-act="dpVEinf">${T('Einfügen', 'لصق', 'Paste')} (${aN}${a.schnitt ? ' · ' + T('verschieben', 'نقل', 'move') : ''})</button>
         <button class="btn sm" data-act="dpVAblageWeg" title="${T('Zwischenablage leeren', 'تفريغ الحافظة', 'Clear clipboard')}">${icon('schliessen')}</button>` : ''}
       ${aN && a.von === akt.id ? `<span class="small muted">${aN} ${a.schnitt ? T('ausgeschnitten – anderen Kalender wählen und einfügen', 'مقصوص – اختار كاليندر تاني والصق', 'cut – choose another calendar and paste') : T('kopiert – anderen Kalender wählen und einfügen', 'منسوخ – اختار كاليندر تاني والصق', 'copied – choose another calendar and paste')}</span>` : ''}`;
@@ -353,6 +354,19 @@
   ACT.dpVKopie = () => ablegen(false);
   ACT.dpVSchnitt = () => ablegen(true);
   ACT.dpVAblageWeg = () => { DP.ablage = null; render(); };
+  // Ausgewählte Vorlagen löschen (Leon 17.12.2026); ihre Schichten bleiben mit dem Namen der Vorlage stehen
+  ACT.dpVWeg = async () => {
+    const vs = [...DP.wahl].map(vorlage).filter(Boolean); if (!vs.length) return;
+    const n = L('dpSchichten').filter(s => vs.some(v => v.id === s.vorlageId)).length;
+    const txt = T(`${vs.length} Vorlagen löschen?`, `حذف ${vs.length} قوالب؟`, `Delete ${vs.length} templates?`) + '\n\n' + vs.map(v => v.kuerzel + ' · ' + v.name).join(', ')
+      + (n ? '\n\n' + T(`${n} eingetragene Schichten bleiben mit ihrem Namen stehen.`, `${n} شفت مسجّل بيضلّو بنفس الاسم.`, `${n} entered shifts stay with their name.`) : '');
+    if (!await ohFrage(txt, { titel: T('Vorlagen löschen', 'حذف القوالب', 'Delete templates'), ja: 'Löschen', gefahr: true, bestaetigen: 'halten' })) return;
+    const ids = new Set(vs.map(v => v.id));
+    for (const s of L('dpSchichten').filter(s => ids.has(s.vorlageId))) { s.titel = vorlage(s.vorlageId).name; s.vorlageId = ''; s.gDirty = true; }
+    S.dpVorlagen = L('dpVorlagen').filter(x => !ids.has(x.id));
+    for (const kId of new Set(vs.map(v => v.kalId))) { const k = kal(kId); if (k && !vorlagenVon(k.id).length) k.leer = true; }
+    DP.wahl.clear(); if (DP.ablage) DP.ablage.ids = DP.ablage.ids.filter(id => !ids.has(id));
+    geaendert(); render(); };
   function vorlagenEinfuegen(zielId, a) {
     const ziel = kal(zielId); if (!ziel || !a) return 0;
     const quellen = a.ids.map(vorlage).filter(v => v && v.kalId !== zielId); let n = 0;

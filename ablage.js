@@ -234,6 +234,109 @@
     };
   }
 
+  /* ---------- Ganzen Ordner hochladen (Leon 17.12.2026) ----------
+     Computer: Ordner wählen (Knopf) oder auf die Ablegefläche ziehen → Person einmal wählen → Ablage-Ordner mit dem Namen
+     des Ordners, Unterordner werden Hüllen darin (tiefere als „B › C“). Jede Datei wird Dokument; PDFs/Bilder gehen in die
+     Eingangskette (Gemini liest eine nach der anderen, nichts ohne Bestätigung, Person bleibt die gewählte).
+     Handy: mehrere Dateien auf einmal; der Computer liest sie nach dem Sync in derselben Reihenfolge (d.kiWarte). */
+  const KI_TYP = /^(application\/pdf|image\/(jpeg|png|webp|heic|heif))$/;
+  const typVon = f => f.type || (/\.pdf$/i.test(f.name) ? 'application/pdf' : /\.jpe?g$/i.test(f.name) ? 'image/jpeg' : /\.png$/i.test(f.name) ? 'image/png' : 'application/octet-stream');
+  const MUELL = /^(\.|~\$|thumbs\.db$|desktop\.ini$)/i;
+  const dateiWahl = ordner => new Promise(res => {
+    const i = document.createElement('input'); i.type = 'file'; i.multiple = true; if (ordner) i.webkitdirectory = true; else i.accept = 'application/pdf,image/*';
+    i.style.display = 'none'; document.body.appendChild(i);
+    i.addEventListener('change', () => { const l = [...i.files].map(f => ({ file: f, rel: f.webkitRelativePath || f.name })); i.remove(); res(l); });
+    i.click();
+  });
+  // Ordner aus Ziehen & Ablegen lesen (webkitGetAsEntry), mit Unterordnern
+  async function eintragLesen(e, pfad, out) {
+    if (e.isFile) { const f = await new Promise((r, x) => e.file(r, x)).catch(() => null); if (f) out.push({ file: f, rel: pfad + f.name }); return; }
+    if (!e.isDirectory) return;
+    const r = e.createReader(); let teil;
+    do { teil = await new Promise(res => r.readEntries(res, () => res([]))); for (const k of teil) await eintragLesen(k, pfad + e.name + '/', out); } while (teil.length);
+  }
+  async function ordnerHochladen(liste, quelle) {
+    liste = liste.filter(x => x.file && x.file.size > 0 && !x.rel.split('/').some(t => MUELL.test(t)))
+      .sort((a, b) => a.rel.localeCompare(b.rel, 'de', { numeric: true }));
+    if (!liste.length) return toast(T('Keine Dateien gefunden.', 'ما لقيت ملفات.', 'No files found.'));
+    const wurzel = quelle === 'ordner' && liste[0].rel.includes('/') ? liste[0].rel.split('/')[0] : '';
+    const kiMoeglich = MODE !== 'demo' && (MOBIL || (DESKTOP && (typeof kiReady !== 'function' || kiReady()))) && calCfg().ki !== false;
+    const nKi = liste.filter(x => KI_TYP.test(typVon(x.file))).length;
+    const g = window.OH_GERAET, profil = g && g.profil && g.profil !== 'alle' ? g.profil : '';
+    openForm({ title: wurzel ? T(`Ordner „${wurzel}“ hochladen`, `رفع المجلد «${wurzel}»`, `Upload folder “${wurzel}”`) : T(`${liste.length} Dateien hochladen`, `رفع ${liste.length} ملفات`, `Upload ${liste.length} files`),
+      saveLabel: T('Hochladen', 'رفع', 'Upload'),
+      data: { personId: profil || prefillPerson(), name: wurzel || T('Hochgeladen ', 'مرفوع ', 'Uploaded ') + fmtDate(today()), ki: kiMoeglich && nKi > 0 },
+      fields: [{ k: 'personId', l: T('Gehört zu', 'لمين', 'Belongs to'), t: 'person' },
+        { k: 'name', l: T('Name des Ablage-Ordners', 'اسم الملف بالأرشيف', 'Binder name'), req: 1 },
+        ...(kiMoeglich && nKi ? [{ k: 'ki', t: 'checkbox', l: MOBIL ? T(`Der Computer liest ${nKi} Dateien nacheinander mit Gemini`, `الكمبيوتر بيقرا ${nKi} ملفات بـ Gemini واحد ورا التاني`, `The computer reads ${nKi} files one after another with Gemini`)
+          : T(`${nKi} Dateien nacheinander mit Gemini lesen (Vorschläge erst nach Bestätigung)`, `اقرا ${nKi} ملفات بـ Gemini واحد ورا التاني (الاقتراحات بس بعد الموافقة)`, `Read ${nKi} files one after another with Gemini (suggestions only after confirmation)`) }] : [])],
+      onSave: v => { setTimeout(() => importieren(liste, wurzel, v), 50); } });
+  }
+  async function importieren(liste, wurzel, v) {
+    const pid = v.personId || '', zeit = jetzt();
+    const ordner = { id: uid(), art: 'ordner', name: String(v.name || wurzel || '').trim() || 'Upload', personId: pid, erstellt: zeit, geaendert: zeit }; M().push(ordner);
+    const huellen = {};
+    const fachVon = rel => { const teile = rel.split('/').slice(wurzel ? 1 : 0, -1); if (!teile.length) return ordner.id;
+      const n = teile.join(' › '); if (!huellen[n]) { const h = { id: uid(), art: 'huelle', name: n, personId: pid, parentId: ordner.id, erstellt: zeit, geaendert: zeit }; M().push(h); huellen[n] = h.id; } return huellen[n]; };
+    const h = window.ohLade ? window.ohLade.start(T('Dateien werden hochgeladen …', 'عم ينرفعو الملفات …', 'Uploading files …')) : null;
+    let n = 0, i = 0; const reihe = Date.now(), neueDocs = [];
+    for (const x of liste) {
+      if (h) { h.prozent(i / liste.length); h.text(T(`Datei ${i + 1} von ${liste.length}`, `ملف ${i + 1} من ${liste.length}`, `File ${i + 1} of ${liste.length}`)); } i++;
+      const f = x.file, type = typVon(f), fileId = uid();
+      try { await filePut(fileId, { blob: f, name: f.name, type }); } catch (e) { continue; }
+      const d = { id: uid(), added: today(), title: f.name.replace(/\.[^.]+$/, ''), date: f.lastModified ? new Date(f.lastModified).toISOString().slice(0, 10) : today(), category: 'Sonstiges', personId: pid,
+        sender: '', caseId: '', notes: '', tags: '', fileId, fileName: f.name, fileType: type, fileSize: f.size, mappeId: fachVon(x.rel), ordnerUpload: true };
+      if (v.ki && KI_TYP.test(type)) { d.personFest = true; if (MOBIL) d.kiWarte = reihe + i; }
+      S.documents.push(d); neueDocs.push(d); n++;
+    }
+    save(); if (h) h.ende(true);
+    // Eingangskette: in Reihenfolge einreihen – sie liest immer nur eine Datei gleichzeitig
+    if (v.ki && !MOBIL && typeof kiAutoDoc === 'function') for (const d of neueDocs) if (d.personFest) { try { kiAutoDoc(d); } catch (e) {} }
+    UI.mappe = ordner.id; render();
+    toast(T(`${n} Dokumente in „${ordner.name}“ abgelegt`, `انحط ${n} مستند بـ «${ordner.name}»`, `${n} documents filed in “${ordner.name}”`) + (v.ki ? T(' – Gemini liest sie nacheinander.', ' – Gemini رح يقراهم واحد ورا التاني.', ' – Gemini reads them one after another.') : ''));
+  }
+  ACT.upOrdner = () => dateiWahl(!MOBIL).then(l => l.length && ordnerHochladen(l, MOBIL ? 'dateien' : 'ordner'));
+  window.ohOrdnerHochladen = ordnerHochladen; // für Tests
+  // Knopf neben „Dokument hinzufügen“
+  const altView2 = VIEWS.documents;
+  VIEWS.documents = function () {
+    const h = altView2.apply(this, arguments);
+    const k = `<button class="btn" data-act="upOrdner">${icon('ordner')}${MOBIL ? T('Mehrere Dateien', 'كذا ملف', 'Several files') : T('Ordner hochladen', 'رفع مجلد', 'Upload folder')}</button>`;
+    return h.replace(/(<button class="btn pri" data-act="newDoc">)/, k + '$1');
+  };
+  // Ordner auf die Ablegefläche ziehen (Computer): vor dem alten Handler abfangen
+  const altAfter2 = AFTER.documents;
+  AFTER.documents = function () {
+    const dz = document.getElementById('drop');
+    if (dz && !MOBIL) dz.addEventListener('drop', async e => {
+      const items = [...(e.dataTransfer.items || [])].map(it => it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+      if (!items.some(x => x.isDirectory)) return;
+      e.preventDefault(); e.stopImmediatePropagation(); dz.classList.remove('over');
+      const out = []; for (const x of items) await eintragLesen(x, '', out);
+      const dirs = items.filter(x => x.isDirectory);
+      ordnerHochladen(dirs.length === 1 ? out : out.map(o => ({ file: o.file, rel: 'Upload/' + o.rel })), 'ordner');
+    }, true);
+    if (altAfter2) altAfter2.apply(this, arguments);
+  };
+  // Computer: Dateien, die das Handy mit „lesen“ hochgeladen hat, der Reihe nach in die Eingangskette geben
+  if (DESKTOP && !MOBIL) {
+    let laeuft = false;
+    const handyKette = async () => {
+      if (laeuft || !window.OH_READY || MODE === 'demo' || typeof kiAutoDoc !== 'function') return; laeuft = true;
+      try {
+        const warte = (S.documents || []).filter(d => d.kiWarte).sort((a, b) => a.kiWarte - b.kiWarte); let geaendert = false;
+        for (const d of warte) {
+          const f = d.fileId && await fileGet(d.fileId).catch(() => null);
+          if (!f) break; // Datei noch nicht vom Handy angekommen → später, Reihenfolge bleibt
+          delete d.kiWarte; geaendert = true; try { kiAutoDoc(d); } catch (e) {}
+        }
+        if (geaendert) save();
+      } finally { laeuft = false; }
+    };
+    setInterval(handyKette, 30000); setTimeout(handyKette, 8000);
+    window.ohHandyKette = handyKette;
+  }
+
   /* ---------- Aussehen ---------- */
   const st = document.createElement('style');
   st.textContent = `

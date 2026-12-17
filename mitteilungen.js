@@ -5,6 +5,9 @@
 (function () {
   /* ---------- Neuigkeiten je Version (neueste zuerst) ---------- */
   const NEU = [
+    { v: '2.26.4', datum: '2026-12-17', de: ['Dokumente: ganzen Ordner hochladen (Knopf oder Ziehen) – Ablage-Ordner mit Unterordnern, eine Person für alle, Gemini liest die Dateien eine nach der anderen. Am Handy mehrere Dateien auf einmal.', 'Dienstplan: ausgewählte Vorlagen auf einmal löschen (Schichten behalten ihren Namen).'],
+      ar: ['المستندات: رفع مجلد كامل (زر أو سحب) – ملف بالأرشيف مع المجلدات اللي جواه، شخص واحد للكل، و Gemini بيقرا الملفات واحد ورا التاني. عالجوال كذا ملف دفعة وحدة.', 'الدوام: حذف القوالب المختارة دفعة وحدة (الشفتات بتضل بنفس الاسم).'],
+      en: ['Documents: upload a whole folder (button or drag) – binder with subfolders, one person for all, Gemini reads the files one after another. On the phone several files at once.', 'Shift plan: delete selected templates at once (shifts keep their name).'] },
     { v: '2.26.3', datum: '2026-12-17', de: ['Dienstplan: Vorlagen per Häkchen auswählen, kopieren oder ausschneiden und in einem anderen Kalender einfügen (gleiches Kürzel wird ersetzt).', 'Stundennachweis: Urlaub und Krank mit Uhrzeit zählen jetzt als Stunden – in der Tageszeile, in Gesamt-STD und als eigene Zeilen.'],
       ar: ['الدوام: اختار القوالب بالمربعات، انسخها أو قصّها والصقها بكاليندر تاني (القالب اللي إلو نفس الاختصار بيتبدّل).', 'كشف الساعات: الإجازة والمرض اللي إلهم وقت صاروا ينحسبو ساعات – بسطر اليوم، بالمجموع، وبسطور لحالهم.'],
       en: ['Shift plan: select templates with checkboxes, copy or cut them and paste them into another calendar (same short code is replaced).', 'Timesheet: holiday and sick days with times now count as hours – in the day row, in the total and as separate rows.'] },
