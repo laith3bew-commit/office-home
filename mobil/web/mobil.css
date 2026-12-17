@@ -24,7 +24,7 @@ html.mobsperre #mobLeiste{display:none!important}
 
 /* Untere Leiste: Handy und jedes Gerät hochkant (Leon: Tablet hochkant wie das Handy) */
 #mobLeiste,#mobMehr,#mobZieh{display:none}
-@media (max-width:899px),(orientation:portrait){
+@media (max-width:899px),(orientation:portrait),(max-height:540px){
   html.mobil .app,html.mobil .app.sidemini{grid-template-columns:1fr}
   html.mobil .side{display:none!important}
   html.mobil .mainwrap{height:100vh;height:100dvh}
@@ -56,7 +56,7 @@ html.mobsperre #mobLeiste{display:none!important}
   #mobZieh{display:flex;position:fixed;top:0;left:50%;z-index:960;width:40px;height:40px;border-radius:50%;align-items:center;justify-content:center;background:var(--panel);border:1px solid var(--line);opacity:0;transform:translate(-50%,-50px);transition:opacity .15s;pointer-events:none}
 }
 /* Tablet quer: Seitenleiste wie am Computer, größer zum Antippen */
-@media (min-width:900px) and (orientation:landscape){
+@media (min-width:900px) and (orientation:landscape) and (min-height:541px){
   html.mobil .nav a{padding-block:11px}
 }
 #mobSync{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin:-4px 0 12px}
@@ -68,7 +68,7 @@ html.mobsperre #mobLeiste{display:none!important}
 .mob-set>.card{margin-top:14px}
 
 /* Tabellen als Karten, Zeilen umbrechen (Handy und Tablet hochkant) */
-@media (max-width:899px),(orientation:portrait){
+@media (max-width:899px),(orientation:portrait),(max-height:540px){
   html.mobil .card:has(> table.t), html.mobil .card table.t{overflow:visible}
   html.mobil table.t, html.mobil table.t tbody{display:block;width:100%;border:0}
   html.mobil table.t tr.mob-kopf{display:none}
@@ -127,3 +127,34 @@ html.mobsperre #mobLeiste{display:none!important}
 #mobKopp details summary{cursor:pointer;opacity:.85}
 #mobKopp textarea{border-radius:10px;padding:8px;font:inherit;font-size:13px;background:rgba(255,255,255,.08);color:inherit;border:1px solid rgba(255,255,255,.2)}
 html.mobil.ios body{-webkit-touch-callout:none}
+
+/* iPhone: Ränder (Notch, Dynamic Island, Home-Leiste) und Querformat (Leon 17.12.2026)
+   Handy quer (Höhe ≤ 540 px) bleibt Handy-Layout statt Tablet-Seitenleiste; seitliche Sicherheitsränder im Querformat. */
+html.mobil{-webkit-text-size-adjust:100%;text-size-adjust:100%;background:var(--bg)}
+html.mobil body{overscroll-behavior-y:none}
+#mobKopp{padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right));padding-bottom:max(28px,env(safe-area-inset-bottom))}
+@media (max-width:899px),(orientation:portrait),(max-height:540px){
+  html.mobil .top{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+  html.mobil main{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+  #mobLeiste{padding-left:max(6px,env(safe-area-inset-left));padding-right:max(6px,env(safe-area-inset-right))}
+  .mmbox{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+  html.mobil .modal-bg{padding:0}
+  html.mobil .modal{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);overflow-y:auto}
+  #mobZieh{top:env(safe-area-inset-top)}
+  html.mobil .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  html.mobil .kpi{padding:12px 14px}
+  html.mobil .kpi .v{font-size:24px}
+  .mob-ecken{padding-top:max(14px,env(safe-area-inset-top));padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+  #ohDlgBg{padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+}
+/* Handy quer: niedrige Leiste (Symbol neben Text), Kopfleiste in einer Zeile */
+@media (orientation:landscape) and (max-height:540px){
+  html.mobil main{padding-top:10px;padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+  #mobLeiste{padding-top:3px;padding-bottom:calc(3px + env(safe-area-inset-bottom))}
+  #mobLeiste a,#mobLeiste button{flex-direction:row;justify-content:center;gap:6px;padding:6px 4px;font-size:12px}
+  #mobLeiste .i{width:20px;height:20px}
+  html.mobil .top{flex-wrap:nowrap;padding-top:max(6px,env(safe-area-inset-top));padding-bottom:6px}
+  html.mobil .top .search{flex:0 1 260px;order:0}
+  html.mobil h1{font-size:22px}
+  .mmbox{max-height:88dvh;padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+}

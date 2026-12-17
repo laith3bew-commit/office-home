@@ -181,7 +181,11 @@ html.ue-pille-an #mobLeiste .on{background:transparent}`;
     const leisteSuchen = () => { const l = document.getElementById('mobLeiste'); if (!l || l === leiste) return; leiste = l; untereLeiste(false); beob.observe(l, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden'] }); };
     new MutationObserver(leisteSuchen).observe(document.body, { childList: true });
     leisteSuchen();
-    addEventListener('resize', () => { seitenleiste(false); untereLeiste(false); });
+    // Drehen (iPhone hoch/quer): Layout wechselt erst nach dem resize-Ereignis fertig → mehrmals nachmessen (Leon 17.12.2026)
+    let drehZeit = [];
+    const nachDrehen = () => { seitenleiste(false); untereLeiste(false); drehZeit.forEach(clearTimeout); drehZeit = [120, 400, 900].map(ms => setTimeout(() => { seitenleiste(false); untereLeiste(false); }, ms)); };
+    addEventListener('resize', nachDrehen); addEventListener('orientationchange', nachDrehen);
+    if (window.ResizeObserver) { const ro = new ResizeObserver(() => nachmessen()); const lb = () => { const l = document.getElementById('mobLeiste'); if (l && !l._ueRo) { l._ueRo = 1; ro.observe(l); l.querySelectorAll('a,button').forEach(x => ro.observe(x)); } }; lb(); new MutationObserver(lb).observe(document.body, { childList: true }); }
     // Seitenleiste ein-/ausgeklappt oder Overlay → Lage neu messen
     const side = document.querySelector('.side');
     if (side && window.ResizeObserver) new ResizeObserver(() => seitenleiste(false)).observe(side);

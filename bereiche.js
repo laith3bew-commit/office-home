@@ -190,7 +190,7 @@ html[dir=rtl] .bkarte.um .bk-in{transform:rotateY(-180deg)}
 .bk-spark.leer{height:auto;font-size:10px;color:var(--muted);opacity:.7}
 html[data-glasfx=aus] .bk-in{transition:none}
 @media (prefers-reduced-motion:reduce){.bk-in{transition:none}}
-@media (max-width:899px),(orientation:portrait){
+@media (max-width:899px),(orientation:portrait),(max-height:540px){
   .bkgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .bkarte{height:178px}.bk-seite{padding:11px 12px}
   .bk-zahl{font-size:32px}.bk-zahl.klein{font-size:19px}

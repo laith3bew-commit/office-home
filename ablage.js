@@ -416,7 +416,7 @@
 .ablmenue{position:fixed;z-index:1200;min-width:200px;background:var(--panel,#1f2633);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.35);padding:5px;display:flex;flex-direction:column}
 :root[data-look=glas] .ablmenue{background:var(--glas-fest);border-color:var(--glas-rand);backdrop-filter:var(--glas-blur);box-shadow:0 24px 60px rgba(0,0,0,.45)}
 .ablmenue button{all:unset;cursor:pointer;padding:9px 12px;border-radius:8px;font-size:13.5px;color:var(--ink)}.ablmenue button:hover{background:var(--panel2,rgba(127,127,127,.15))}.ablmenue button.dan{color:var(--danger)}
-@media (max-width:899px),(orientation:portrait){.ablgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ablmehr{opacity:1}.ablschild span{font-size:calc(var(--fs,15px) * .82)}.ablhblatt span{font-size:13px}.ablcard{padding:12px}}
+@media (max-width:899px),(orientation:portrait),(max-height:540px){.ablgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ablmehr{opacity:1}.ablschild span{font-size:calc(var(--fs,15px) * .82)}.ablhblatt span{font-size:13px}.ablcard{padding:12px}}
 `;
   document.head.appendChild(st);
 })();
