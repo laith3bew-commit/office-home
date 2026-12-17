@@ -156,6 +156,8 @@ table.t{width:100%;border-collapse:collapse}
 .note{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;cursor:pointer;min-height:120px;box-shadow:var(--shadow)}
 .note:hover{border-color:var(--accent2)}
 .note h4{margin:0 0 6px;font-family:var(--hand);font-weight:400;font-size:21px}
+.note,.card,.kcard,.ablk{min-width:0}
+.note h4,.note p,.card h4,.kcard .kt,.ablname,.eghead b,.cmdtile{overflow-wrap:anywhere;hyphens:auto} /* lange Wörter (z. B. Versicherungsnummernachweis) nicht über den Rand */
 .note p{margin:0;white-space:pre-wrap;color:var(--muted);font-size:13px;max-height:160px;overflow:hidden}
 .drop{border:2px dashed var(--line);border-radius:var(--radius);padding:18px;text-align:center;color:var(--muted);margin-bottom:16px;background:var(--panel2)}
 .drop.over{border-color:var(--accent2);background:var(--accent-soft)}
@@ -472,7 +474,8 @@ body.is-demo .mainwrap{box-shadow:inset 0 4px 0 var(--accent2)}
 .egitem b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .egitem small{font-size:11.5px;color:var(--muted)}
 .egkarte{display:flex;flex-direction:column;gap:10px}
-.eghead{display:flex;gap:10px;align-items:center;font-size:14.5px}
+.eghead{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.35}
+.eghead>.egdot{margin-top:calc(.675em - 5.5px)}
 .egmeta{color:var(--muted)}
 .eganl{padding:9px 12px;border-radius:12px;background:var(--hover);font-size:13.5px;line-height:1.45}
 .egper{display:flex;gap:8px;align-items:center}
@@ -576,7 +579,10 @@ body.ohsetup-an #cmdOrb{display:none}
 .cmdfield input{flex:1;min-width:0;height:34px;border:0;outline:0;background:none;color:var(--ink);font:inherit;font-size:14px;padding:0}
 .cmdfield button{width:36px;height:36px;border-radius:12px;border:0;background:linear-gradient(135deg,#4F6785,#1B2A44);color:#F4F0E8;cursor:pointer;display:grid;place-items:center}
 .cmdfield button:disabled{opacity:.45;cursor:default}
-.cmdbody{display:flex;flex-direction:column;gap:10px;overflow:auto;min-height:0}
+.cmdbody{display:flex;flex-direction:column;gap:10px;overflow:auto;min-height:0;flex:1 1 auto}
+.cmdbody>*{flex-shrink:0} /* Karten nie zusammendrücken – sonst ragt Text über den Rand des Fensters */
+#cmdPanel{overflow:hidden}
+#cmdPanel>.cmdhead,#cmdPanel>.cmdfield{flex-shrink:0}
 .cmdq{align-self:flex-end;max-width:85%;padding:7px 12px;border-radius:14px 14px 4px 14px;background:var(--accent-soft);font-size:13px;font-weight:600}
 html[dir=rtl] .cmdq{align-self:flex-start;border-radius:14px 14px 14px 4px}
 .cmdroute{display:flex;align-items:flex-start;padding:4px 2px}
@@ -4604,6 +4610,7 @@ function initBuero(){
 <script src="dienstplan.js"></script>
 <script src="dienstplan-pdf.js"></script>
 <script src="ablage.js"></script>
+<script src="bereiche.js"></script>
 <script src="schalter.js"></script>
 <script src="sync.js"></script>
 <script src="lade.js"></script>

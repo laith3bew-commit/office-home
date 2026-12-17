@@ -288,7 +288,7 @@
     orb.style.left = Math.min(W - s - 6, Math.max(6, p.x)) + 'px'; orb.style.top = Math.min(H - s - 6, Math.max(6, p.y)) + 'px';
   }
   function lage() {
-    const r = orb.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, pw = Math.min(390, W - 24), ph = Math.min(560, H - 24);
+    const r = orb.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, pw = Math.min(480, W - 24), ph = Math.min(720, H - 24); // größer (Leon 17.12.2026)
     let x = r.left + r.width / 2 > W / 2 ? r.left - pw - 12 : r.right + 12; x = Math.min(W - pw - 12, Math.max(12, x));
     let y = r.top + r.height / 2 - ph / 2; y = Math.min(H - ph - 12, Math.max(12, y));
     panel.style.left = x + 'px'; panel.style.top = y + 'px'; panel.style.width = pw + 'px'; panel.style.maxHeight = ph + 'px';
@@ -337,11 +337,11 @@
           : `<div class="cmdsteplist">${r.steps.map((s, i) => `<div class="${running && i === r.steps.length - 1 ? 'cur' : ''}">${running && i === r.steps.length - 1 ? '<span class="spin"></span>' : ICO('erledigt')}${esc(s)}</div>`).join('')}${running && !r.steps.length ? '<div class="cur"><span class="spin"></span>Wird gesendet …</div>' : ''}</div>`}
         ${r.antwort ? `<div class="cmdans"><div class="lbl"><i></i>Antwort</div><div class="txt">${r.antwort.text}</div>${r.antwort.html || ''}${(r.antwort.acts || []).length ? `<div class="acts">${r.antwort.acts.map((a, i) => `<button class="btn sm ${i === 0 ? 'pri' : ''}" data-cmd="act" data-i="${i}">${ICO(a[1])}${esc(a[0])}</button>`).join('')}</div>` : ''}</div>` : ''}</div>
         <div class="cmdfoot">${r.status === 'done' ? `<button class="cmdtile sm" data-cmd="neu">${ICO('update')}Neue Anfrage</button>` : ''}<span class="grow"></span>${QUICK.map(q => `<button class="cmdico" data-cmd="quick" data-id="${q.id}" title="${esc(q.l)}" ${running ? 'disabled' : ''}>${ICO(q.i)}</button>`).join('')}</div>`
-      : `${window.EG ? window.EG.listeHTML() : ''}<div><div class="cmdlbl">Schnellaktionen</div><div class="cmdgrid">${(MODE === 'demo' ? [{ id: 'probe', l: 'Aufgabe probieren', i: 'alle' }, ...QUICK] : QUICK).map(q => `<button class="cmdtile" data-cmd="quick" data-id="${q.id}">${ICO(q.i)}${esc(q.l)}</button>`).join('')}</div>
-        <div class="cmdtip small muted">Beispiele: „Versichertennummer Mutter“, „شو رقم تأمين ماما“, „IBAN Vater“, „Frist morgen AOK anrufen“, „Kündigung Vodafone“, „öffne Verträge Vater“.</div></div>`}`;
+      : `<div class="cmdbody">${window.EG ? window.EG.listeHTML() : ''}<div><div class="cmdlbl">Schnellaktionen</div><div class="cmdgrid">${(MODE === 'demo' ? [{ id: 'probe', l: 'Aufgabe probieren', i: 'alle' }, ...QUICK] : QUICK).map(q => `<button class="cmdtile" data-cmd="quick" data-id="${q.id}">${ICO(q.i)}${esc(q.l)}</button>`).join('')}</div>
+        <div class="cmdtip small muted">Beispiele: „Versichertennummer Mutter“, „شو رقم تأمين ماما“, „IBAN Vater“, „Frist morgen AOK anrufen“, „Kündigung Vodafone“, „öffne Verträge Vater“.</div></div></div>`}`;
     const i2 = $('#cmdIn'); if (i2 && val && !running) i2.value = val;
     if (i2 && !running && document.activeElement === document.body) i2.focus();
-    const b = panel.querySelector('.cmdbody'); if (b) b.scrollTop = b.scrollHeight;
+    const b = panel.querySelector('.cmdbody'); if (b && r) b.scrollTop = b.scrollHeight;
     if (typeof window.ohTranslate === 'function') window.ohTranslate(panel);
   }
 

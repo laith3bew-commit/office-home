@@ -26,9 +26,17 @@
   let pdfP = null;
   const skript = src => new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
   const pdfjs = () => pdfP || (pdfP = (async () => { if (!window.pdfjsLib) { await skript('lib/pdfjs/pdf.worker.min.js'); await skript('lib/pdfjs/pdf.min.js'); } const L = window.pdfjsLib; L.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js'; return L; })());
+  // pdf.js läuft ohne Worker im Hauptthread → Vorschauen strikt nacheinander mit kurzer Pause, sonst friert die Oberfläche
+  // ein, wenn viele Dokumente auf einmal kommen (Ordner-Upload, Leon 17.12.2026)
+  let vsKette = Promise.resolve();
+  const pause = ms => new Promise(r => setTimeout(r, ms));
   function vorschau(fileId) {
     if (!fileId) return Promise.resolve(null);
-    if (!VORSCHAU.has(fileId)) VORSCHAU.set(fileId, (async () => {
+    if (!VORSCHAU.has(fileId)) { const p = vsKette.then(() => pause(40)).then(() => vorschauBauen(fileId)); vsKette = p.catch(() => null); VORSCHAU.set(fileId, p); }
+    return VORSCHAU.get(fileId);
+  }
+  function vorschauBauen(fileId) {
+    return (async () => {
       const v = await fileGet(fileId); if (!v) return null;
       const blob = v.blob instanceof Blob ? v.blob : v instanceof Blob ? v : null; if (!blob) return null;
       const typ = blob.type || v.type || '';
@@ -42,8 +50,7 @@
         const url = URL.createObjectURL(await new Promise(r => c.toBlob(r, 'image/jpeg', .82))); const n = doc.numPages; doc.destroy(); return { url, seiten: n };
       }
       return null;
-    })().catch(() => null));
-    return VORSCHAU.get(fileId);
+    })().catch(() => null);
   }
   function vorschauenLaden(root) {
     const io = new IntersectionObserver(eintraege => eintraege.forEach(e => {
@@ -62,15 +69,17 @@
   const blatt = (d, extra = '') => `<div class="ablblatt${extra}" ${d && d.fileId ? `data-abl-vs="${esc(d.fileId)}"` : ''}>${d ? `<div class="ablblatt-leer"><b>${esc(d.title || '')}</b><i></i><i></i><i></i><i style="width:60%"></i></div>` : ''}</div>`;
   function bildMappe(m, docs) {
     const erstes = docs.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
-    if (m.art === 'ordner') return `<div class="ablordner"><div class="ablruecken"><div class="ablschild"><span>${esc(m.name)}</span><i></i><i></i><i></i></div><div class="ablloch"></div></div></div>`;
+    if (m.art === 'ordner') return `<div class="ablordner"><div class="ablruecken"><div class="ablschild"><span style="--fs:${schildGroesse(m.name)}px">${esc(m.name)}</span><i></i><i></i><i></i></div><div class="ablloch"></div></div></div>`;
     if (m.art === 'huelle') return `<div class="ablhuelle"><s></s><s></s><s></s><div class="ablhblatt"><span>${esc(m.name)}</span><i></i><i></i><i></i></div></div>`;
     return `<div class="ablhefter"><div class="ablhleiste"><span>${esc(m.name)}</span></div>${blatt(erstes, ' imhefter')}</div>`;
   }
+  // Name auf dem Ordnerrücken immer ganz (Leon 17.12.2026): Schrift nach dem längsten Wort, lange Namen brechen um
+  function schildGroesse(name) { const w = Math.max(...String(name || '').split(/\s+/).map(x => x.length), 1); return w <= 6 ? 15 : w <= 8 ? 13 : w <= 10 ? 11.5 : w <= 13 ? 10 : 9; }
   const faecher = n => n === 1 ? T('1 Fach', 'قسم واحد', '1 section') : T(`${n} Fächer`, `${n} أقسام`, `${n} sections`);
   const anzahl = n => n === 1 ? T('1 Dokument', 'مستند واحد', '1 document') : T(`${n} Dokumente`, `${n} مستندات`, `${n} documents`);
   function karteMappe(m, docs) {
     const zuletzt = docs.reduce((a, d) => (d.date || '') > a ? d.date : a, '') || m.geaendert || m.erstellt;
-    return `<div class="ablk" data-abl-mappe="${m.id}" tabindex="0"><div class="ablbild">${bildMappe(m, docs)}<span class="ablart">${esc(ART[m.art] || '')}</span>
+    return `<div class="ablk${m.art === 'ordner' ? ' istordner' : ''}" data-abl-mappe="${m.id}"${m.art === 'ordner' && !MOBIL ? ' draggable="true"' : ''} tabindex="0"><div class="ablbild">${bildMappe(m, docs)}<span class="ablart">${esc(ART[m.art] || '')}</span>
       <button class="ablmehr" data-abl-menu="m:${m.id}" title="${T('Mehr', 'المزيد', 'More')}">⋯</button></div>
       <div class="ablname">${esc(m.name)}</div><div class="ablinfo">${m.art === 'ordner' && kinder(m.id).length ? faecher(kinder(m.id).length) + ' · ' : ''}${anzahl(docs.length)} / ${datum(zuletzt)}</div></div>`;
   }
@@ -132,12 +141,13 @@
     const b = document.getElementById('ablBereich'); if (!b) return;
     vorschauenLaden(b);
     // Ziehen (Computer): Dokument-Karte oder Tabellenzeile auf eine Ablage
-    b.addEventListener('dragstart', e => { const k = e.target.closest('[data-abl-dok]'); if (!k) return; e.dataTransfer.setData('text/oh-dok', k.dataset.ablDok); e.dataTransfer.effectAllowed = 'move'; k.classList.add('zieht'); });
-    b.addEventListener('dragend', e => { const k = e.target.closest('[data-abl-dok]'); if (k) k.classList.remove('zieht'); });
+    b.addEventListener('dragstart', e => { const o = e.target.closest('.ablk.istordner[data-abl-mappe]'); if (o) { e.dataTransfer.setData('text/oh-ordner', o.dataset.ablMappe); e.dataTransfer.effectAllowed = 'move'; o.classList.add('zieht'); b.dataset.ziehtOrdner = o.dataset.ablMappe; return; } const k = e.target.closest('[data-abl-dok]'); if (!k) return; e.dataTransfer.setData('text/oh-dok', k.dataset.ablDok); e.dataTransfer.effectAllowed = 'move'; k.classList.add('zieht'); });
+    b.addEventListener('dragend', e => { const k = e.target.closest('[data-abl-dok], .ablk.istordner'); if (k) k.classList.remove('zieht'); delete b.dataset.ziehtOrdner; });
+    const ordnerZiel = z => { const q = b.dataset.ziehtOrdner, m = mappe(z.dataset.ablMappe); return q && m && m.art === 'ordner' && q !== m.id; };
     b.querySelectorAll('[data-abl-mappe]').forEach(z => {
-      z.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('text/oh-dok')) { e.preventDefault(); z.classList.add('ziel'); } });
+      z.addEventListener('dragover', e => { const t = [...e.dataTransfer.types]; if (t.includes('text/oh-dok') || (t.includes('text/oh-ordner') && ordnerZiel(z))) { e.preventDefault(); z.classList.add('ziel'); } });
       z.addEventListener('dragleave', () => z.classList.remove('ziel'));
-      z.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('ziel'); const id = e.dataTransfer.getData('text/oh-dok'); if (id) verschieben(id, z.dataset.ablMappe); });
+      z.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('ziel'); const q = e.dataTransfer.getData('text/oh-ordner'); if (q) { if (q !== z.dataset.ablMappe) einordnen(q, z.dataset.ablMappe); return; } const id = e.dataTransfer.getData('text/oh-dok'); if (id) verschieben(id, z.dataset.ablMappe); });
     });
     // lange drücken (Handy) = Menü
     let tLang = null;
@@ -159,6 +169,27 @@
     d.mappeId = mappeId || ''; const m = mappe(mappeId); if (m) m.geaendert = jetzt();
     save(); render();
     toast(m ? T(`In „${pfad(m)}“ abgelegt`, `انحط بـ «${pfad(m)}»`, `Filed in “${pfad(m)}”`) : T('Aus der Ablage genommen', 'انطلع من الملف', 'Removed from file'));
+  }
+  // Ordner in einen anderen Ordner legen (Leon 17.12.2026): der Ordner wird dort sofort ein Hefter, jede Hülle/jeder Hefter
+  // darin ein eigener Hefter „Ordner › Fach“. IDs bleiben → die Dokumente bleiben, wo sie sind.
+  function einordnen(quelleId, zielId) {
+    const q = mappe(quelleId), z = mappe(zielId);
+    if (!q || !z || q.art !== 'ordner' || z.art !== 'ordner' || q.id === z.id) return false;
+    const t = jetzt(), fae = kinder(q.id);
+    for (const k of fae) Object.assign(k, { art: 'hefter', name: q.name + ' › ' + k.name, parentId: z.id, personId: z.personId || '', geaendert: t });
+    Object.assign(q, { art: 'hefter', parentId: z.id, personId: z.personId || '', geaendert: t });
+    z.geaendert = t;
+    for (const d of S.documents || []) if ((d.mappeId === q.id || fae.some(k => k.id === d.mappeId)) && z.personId && !d.personId) d.personId = z.personId;
+    if (UI.mappe === q.id) UI.mappe = z.id;
+    save(); render();
+    toast(T(`„${q.name}“ liegt jetzt als Hefter in „${z.name}“`, `«${q.name}» صار دبّاسة جوّا «${z.name}»`, `“${q.name}” is now a folder in “${z.name}”`));
+    return true;
+  }
+  function einordnenNach(q) {
+    const opts = sortiert(byPerson(M()).filter(x => x.art === 'ordner' && x.id !== q.id)).map(x => ({ v: x.id, l: x.name }));
+    if (!opts.length) return toast(T('Es gibt keinen anderen Ordner', 'ما في ملف تاني', 'There is no other binder'));
+    openForm({ title: T(`„${q.name}“ in anderen Ordner legen`, `حط «${q.name}» بملف تاني`, `Put “${q.name}” into another binder`), data: { ziel: opts[0].v }, saveLabel: T('Hineinlegen', 'حطّه جوّا', 'Put in'),
+      fields: [{ k: 'ziel', l: T('Ordner (wird dort ein Hefter)', 'الملف (بيصير جوّاه دبّاسة)', 'Binder (becomes a folder there)'), t: 'select', o: opts }], onSave: v => setTimeout(() => einordnen(q.id, v.ziel), 0) });
   }
   function mappeForm(m, vorgabe) {
     const ordner = m ? m.art === 'ordner' : !(vorgabe && vorgabe.parentId);
@@ -197,7 +228,8 @@
   function menue(was, anker) {
     document.getElementById('ablMenue')?.remove();
     const [art, id] = [was.slice(0, 1), was.slice(2)];
-    const punkte = art === 'm' ? [['oeffnen', T('Öffnen', 'افتح', 'Open')], ['bearb', T('Umbenennen / Aussehen', 'تغيير الاسم / الشكل', 'Rename / look')], ['weg', T('Löschen', 'امسح', 'Delete')]]
+    const istOrd = art === 'm' && (mappe(id) || {}).art === 'ordner';
+    const punkte = art === 'm' ? [['oeffnen', T('Öffnen', 'افتح', 'Open')], ...(istOrd ? [['rein', T('In anderen Ordner legen …', 'حطّه بملف تاني …', 'Put into another binder …')]] : []), ['bearb', T('Umbenennen / Aussehen', 'تغيير الاسم / الشكل', 'Rename / look')], ['weg', T('Löschen', 'امسح', 'Delete')]]
       : [['oeffnen', T('Öffnen', 'افتح', 'Open')], ['nach', T('Verschieben nach …', 'نقل إلى …', 'Move to …')], ...((S.documents || []).find(d => d.id === id && d.mappeId) ? [['raus', T('Aus der Ablage nehmen', 'طلّعه من الملف', 'Remove from file')]] : []), ['bearb', T('Bearbeiten', 'تعديل', 'Edit')]];
     const box = document.createElement('div'); box.id = 'ablMenue'; box.className = 'ablmenue';
     box.innerHTML = punkte.map(([k, l]) => `<button data-k="${k}" class="${k === 'weg' ? 'dan' : ''}">${esc(l)}</button>`).join('');
@@ -208,7 +240,7 @@
     setTimeout(() => document.addEventListener('pointerdown', zu, true), 0);
     box.addEventListener('click', e => {
       const k = e.target.closest('[data-k]'); if (!k) return; zu();
-      if (art === 'm') { const m = mappe(id); if (!m) return; if (k.dataset.k === 'oeffnen') { UI.mappe = id; render(); } else if (k.dataset.k === 'bearb') mappeForm(m); else if (k.dataset.k === 'weg') loeschenFragen(m); }
+      if (art === 'm') { const m = mappe(id); if (!m) return; if (k.dataset.k === 'oeffnen') { UI.mappe = id; render(); } else if (k.dataset.k === 'bearb') mappeForm(m); else if (k.dataset.k === 'rein') einordnenNach(m); else if (k.dataset.k === 'weg') loeschenFragen(m); }
       else { const d = (S.documents || []).find(x => x.id === id); if (!d) return;
         if (k.dataset.k === 'oeffnen') ACT.openDoc({ id }); else if (k.dataset.k === 'nach') verschiebenNach(d); else if (k.dataset.k === 'raus') verschieben(id, ''); else if (k.dataset.k === 'bearb') ACT.editDoc({ id }); }
     });
@@ -220,7 +252,7 @@
     ablNeuFach: () => { const m = mappe(UI.mappe); if (m && m.art === 'ordner') mappeForm(null, { parentId: m.id, art: 'huelle' }); },
     ablAnsicht: d => { localStorage.setItem('oh-ablage', d.id); render(); }
   });
-  window.ohAblage = { verschieben, menue, vorschau }; // für Tests
+  window.ohAblage = { verschieben, menue, vorschau, einordnen }; // für Tests
 
   // Neues Dokument, während eine Ablage offen ist → landet in dieser Ablage
   if (typeof editDoc === 'function') {
@@ -289,7 +321,7 @@
       if (v.ki && KI_TYP.test(type)) { d.personFest = true; if (MOBIL) d.kiWarte = reihe + i; }
       S.documents.push(d); neueDocs.push(d); n++;
     }
-    save(); if (h) h.ende(true);
+    save(); if (h) { h.ende(true); await pause(1300); } // Haken zu Ende zeigen, erst dann Karten mit Vorschauen zeichnen
     // Eingangskette: in Reihenfolge einreihen – sie liest immer nur eine Datei gleichzeitig
     if (v.ki && !MOBIL && typeof kiAutoDoc === 'function') for (const d of neueDocs) if (d.personFest) { try { kiAutoDoc(d); } catch (e) {} }
     UI.mappe = ordner.id; render();
@@ -301,7 +333,7 @@
   const altView2 = VIEWS.documents;
   VIEWS.documents = function () {
     const h = altView2.apply(this, arguments);
-    const k = `<button class="btn" data-act="upOrdner">${icon('ordner')}${MOBIL ? T('Mehrere Dateien', 'كذا ملف', 'Several files') : T('Ordner hochladen', 'رفع مجلد', 'Upload folder')}</button>`;
+    const k = `<button class="btn" data-act="upOrdner">${icon('vorgaenge')}${MOBIL ? T('Mehrere Dateien', 'كذا ملف', 'Several files') : T('Ganzen Ordner hochladen', 'رفع مجلد كامل', 'Upload whole folder')}</button>`;
     return h.replace(/(<button class="btn pri" data-act="newDoc">)/, k + '$1');
   };
   // Ordner auf die Ablegefläche ziehen (Computer): vor dem alten Handler abfangen
@@ -354,7 +386,7 @@
 .ablart{position:absolute;top:8px;inset-inline-start:8px;background:rgba(20,24,32,.86);color:#fff;font-size:12px;font-weight:700;padding:3px 9px;border-radius:7px}
 .ablmehr{position:absolute;top:8px;inset-inline-end:8px;width:30px;height:28px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:rgba(20,24,32,.7);color:#fff;font-size:16px;line-height:1;cursor:pointer;opacity:0;transition:opacity .15s}
 .ablk:hover .ablmehr,.ablk:focus-within .ablmehr{opacity:1}
-.ablname{font-weight:700;margin:9px 2px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ablname{font-weight:700;margin:9px 2px 2px;overflow-wrap:anywhere;hyphens:auto;line-height:1.3}
 .ablinfo{font-size:12px;color:var(--muted);margin:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Blatt (Dokument, erste Seite) */
 .ablblatt{width:78%;height:88%;background:#fff center top/cover no-repeat;box-shadow:0 2px 8px rgba(0,0,0,.25);position:relative}
@@ -364,7 +396,8 @@
 .ablordner{height:100%;width:100%;display:flex;justify-content:center;align-items:center}
 .ablruecken{width:46%;height:94%;background:linear-gradient(90deg,#2b2f36,#3a3f47 45%,#2b2f36);border-radius:3px;display:flex;flex-direction:column;align-items:center;padding-top:7%;box-shadow:0 3px 10px rgba(0,0,0,.35)}
 .ablschild{width:72%;height:52%;background:#f7f7f4;border-radius:2px;display:flex;flex-direction:column;align-items:stretch;padding:12% 0 0}
-.ablschild span{font:400 15px Kalam,cursive;color:#222;text-align:center;padding:0 4px 8px;border-bottom:1px solid #ddd;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ablschild span{font:400 var(--fs,15px) / 1.15 Kalam,cursive;color:#222;text-align:center;padding:0 3px 6px;border-bottom:1px solid #ddd;overflow-wrap:anywhere;hyphens:auto;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.ablk.istordner[draggable=true]{cursor:grab}.ablk.istordner.zieht{opacity:.45}
 .ablschild i{display:block;height:20%;border-bottom:1px solid #e3e3e0}
 .ablloch{width:30%;aspect-ratio:1;border-radius:50%;background:#0d0d0f;border:3px solid #e9e9e9;margin-top:auto;margin-bottom:12%}
 /* Hülle */
@@ -382,7 +415,7 @@
 /* Menü */
 .ablmenue{position:fixed;z-index:1200;min-width:200px;background:var(--panel,#1f2633);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.35);padding:5px;display:flex;flex-direction:column}
 .ablmenue button{all:unset;cursor:pointer;padding:9px 12px;border-radius:8px;font-size:13.5px;color:var(--ink)}.ablmenue button:hover{background:var(--panel2,rgba(127,127,127,.15))}.ablmenue button.dan{color:var(--danger)}
-@media (max-width:899px),(orientation:portrait){.ablgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ablmehr{opacity:1}.ablschild span{font-size:12px}.ablhblatt span{font-size:13px}.ablcard{padding:12px}}
+@media (max-width:899px),(orientation:portrait){.ablgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ablmehr{opacity:1}.ablschild span{font-size:calc(var(--fs,15px) * .82)}.ablhblatt span{font-size:13px}.ablcard{padding:12px}}
 `;
   document.head.appendChild(st);
 })();
