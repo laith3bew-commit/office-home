@@ -460,6 +460,9 @@ body.is-demo .mainwrap{box-shadow:inset 0 4px 0 var(--accent2)}
 @keyframes egdreh{to{transform:rotate(360deg)}}
 /* „Neu aus dem Eingang“: überall gleich – am Anfang der Zeile, senkrecht mittig; bei hohen Karten oben */
 .egnew.inl{display:inline-block;width:9px;height:9px;vertical-align:middle;margin:-2px 0 0;margin-inline-end:8px;position:relative;top:0}
+/* Listen (z. B. Fristen): Punkt hängt im Rand vor dem Titel, Titel bleibt bündig mit der Unterzeile (Leon 17.12.2026) */
+.list .row{gap:14px}
+.list .row .egnew.inl{width:8px;height:8px;margin-inline-start:-12px;margin-inline-end:4px}
 .eghost{position:relative}
 .eghost>.egnew{position:absolute;inset-inline-start:-5px;top:50%;margin:-5.5px 0 0;z-index:2;pointer-events:none}
 .row.eghost>.egnew{inset-inline-start:-15px}
@@ -485,6 +488,7 @@ body.is-demo .mainwrap{box-shadow:inset 0 4px 0 var(--accent2)}
 .egsteps{display:flex;flex-direction:column;gap:6px}
 .egstep{display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
 .egstep input{margin-top:2px;flex:none}
+.egstep .egrh{display:block;margin-top:7px;max-width:100%;font:inherit;font-size:12.5px;padding:5px 8px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
 .egstep span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .egstep b{font-size:13px;font-weight:600}
 .egstep small{font-size:11.5px;color:var(--muted)}
@@ -1182,7 +1186,8 @@ const F = {
   task: [
     {k:'title', l:'Aufgabe / Frist', req:1, full:1}, {k:'personId', l:'Person', t:'person'}, {k:'due', l:'Fällig am', t:'date'},
     {k:'caseId', l:'Vorgang', t:'case'}, {k:'priority', l:'Priorität', t:'select', o:['normal','hoch','niedrig']},
-    {k:'repeat', l:'Wiederholen', t:'select', o:[{v:'', l:'nein'}, {v:'1', l:'monatlich'}, {v:'3', l:'vierteljährlich'}, {v:'6', l:'halbjährlich'}, {v:'12', l:'jährlich'}]},
+    {k:'repeat', l:'Zahlungsrhythmus / Wiederholen', t:'select', o:[{v:'', l:'einmalig'}, {v:'1', l:'monatlich'}, {v:'3', l:'vierteljährlich'}, {v:'6', l:'halbjährlich'}, {v:'12', l:'jährlich'}]},
+    {k:'zBezahlt', l:'Raten bereits bezahlt', t:'number', step:'1', hint:'nur bei Raten'}, {k:'zOffen', l:'Raten noch offen', t:'number', step:'1', hint:'leer = ohne Ende'},
     {k:'notes', l:'Notizen', t:'textarea', full:1, rows:3}
   ],
   contract: [
@@ -1282,7 +1287,10 @@ async function openDoc(d){
 }
 
 function toggleTask(t){
-  if (!t.done && t.repeat && t.due) {
+  // Raten (Leon 17.12.2026): bezahlt +1, offen −1; nach der letzten Rate ist die Aufgabe erledigt
+  const offen = t.zOffen === '' || t.zOffen == null ? null : Math.max(0, Number(t.zOffen) || 0);
+  if (!t.done && t.repeat && t.due && offen !== null) { t.zBezahlt = (Number(t.zBezahlt) || 0) + 1; t.zOffen = Math.max(0, offen - 1); }
+  if (!t.done && t.repeat && t.due && (offen === null || offen > 1)) {
     t.lastDone = today(); t.due = addMonths(t.due, Number(t.repeat)); toast('Erledigt – nächster Termin: ' + fmtDate(t.due));
   } else { t.done = !t.done; t.doneAt = t.done ? today() : ''; }
   if (t.done && t.caseId) { const c = getCase(t.caseId); if (c) c.log.push({id:uid(), date:today(), text:'Erledigt: ' + t.title}); }
@@ -1610,7 +1618,7 @@ function contractVirtual(from, to){
   const out = [];
   for (const c of S.contracts) {
     const amt = Number(c.amount) || 0; if (!amt) continue;
-    const step = INTERVALS[c.interval] || 1, start = c.start || '2020-01-01', stop = c.ended ? (c.end || '') : '9999-12-31'; if (!stop) continue;
+    const step = INTERVALS[c.interval] || 1, start = c.start || '2020-01-01', stop = c.ended ? (c.end || '') : (c.ratenEnde || '9999-12-31'); if (!stop) continue;
     const day = String(Math.min(28, Number(start.slice(8)) || 1)).padStart(2, '0');
     let ym = start.slice(0, 7), guard = 0;
     while (mshift(ym, step) <= from.slice(0, 7) && guard++ < 3000) ym = mshift(ym, step);
@@ -1955,9 +1963,10 @@ VIEWS.case = id => {
     </div>
   </div>`;
 };
+function ratenText(t){ const b = Number(t.zBezahlt) || 0, o = t.zOffen === '' || t.zOffen == null ? null : Number(t.zOffen) || 0; if (!t.repeat || (!b && o === null)) return ''; return b + ' bezahlt' + (o !== null ? ' · ' + o + ' offen' : ''); }
 function taskRow(t){
   return `<div class="row chk-row ${t.done ? 'done' : ''}"><input type="checkbox" ${t.done ? 'checked' : ''} data-act="toggleTask" data-id="${t.id}">
-    <div class="grow"><div class="ttl trunc">${esc(t.title)} ${t.priority === 'hoch' ? '<span class="badge red">hoch</span>' : ''} ${t.repeat ? '<span class="badge blue">↻</span>' : ''}</div>
+    <div class="grow"><div class="ttl trunc">${esc(t.title)} ${t.priority === 'hoch' ? '<span class="badge red">hoch</span>' : ''} ${t.repeat ? '<span class="badge blue">↻</span>' : ''}${ratenText(t) ? ` <span class="badge">${esc(ratenText(t))}</span>` : ''}</div>
     <div class="small muted">${personChip(t.personId)}${t.caseId && getCase(t.caseId) ? ` · <a href="#/case/${t.caseId}">${esc(getCase(t.caseId).title)}</a>` : ''}${t.notes ? ' · ' + esc(t.notes.slice(0, 60)) : ''}</div></div>
     ${t.done ? `<span class="small muted">erledigt ${fmtDate(t.doneAt)}</span>` : dueBadge(t.due)}<button class="btn ghost sm" data-act="editTask" data-id="${t.id}">${icon('bearbeiten')}Bearbeiten</button></div>`;
 }

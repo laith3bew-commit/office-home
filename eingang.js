@@ -77,6 +77,42 @@
     try { if (typeof buPost === 'function') buPost({ typ: 'buero-frage', frage: { id: 'eingang:' + it.id, text: '„' + kurz(it.titel, 50) + '“ ist gelesen – ' + it.schritte.length + ' Schritte warten auf deine Bestätigung.', optionen: ['Jetzt ansehen', 'Später'] } }); } catch (e) {}
   }
 
+  /* ---------- Raten (Leon 17.12.2026): regelmäßige Zahlungen → Vertrag + wiederkehrende Frist; unklar → Auswahl in der Karte ---------- */
+  const RHYTHMEN = { monatlich: 1, vierteljährlich: 3, halbjährlich: 6, jährlich: 12 };
+  function rhythmusVon(x) { const t = String(x || '').toLowerCase().replace(/ae/g, 'ä');
+    return /viertel|quartal/.test(t) ? 'vierteljährlich' : /halb/.test(t) ? 'halbjährlich' : /monat/.test(t) ? 'monatlich' : /jähr|jahr/.test(t) ? 'jährlich' : ''; }
+  const zahl = v => { const n = parseInt(String(v == null ? '' : v).replace(/\D/g, ''), 10); return isFinite(n) ? n : null; };
+  const z_rate = z => !!(z && RHYTHMEN[z.rh]);
+  const zahlungAn = (z, res) => z.empfaenger || (res && res.absender) || '?';
+  function zahlungText(z, res) {
+    if (z.frage) return 'Zahlung ' + z.betrag + ' € an ' + zahlungAn(z, res) + ' – einmalig oder in Raten?';
+    if (!z_rate(z)) return 'Zahlung ' + z.betrag + ' € an ' + zahlungAn(z, res) + (isDate(z.faellig) ? ' bis ' + fmtDate(z.faellig) : '');
+    const ges = zahl(z.raten_gesamt), bez = zahl(z.raten_bezahlt) || 0;
+    return 'Rate ' + z.betrag + ' € ' + z.rh + ' an ' + zahlungAn(z, res) + (ges ? ' (' + bez + ' von ' + ges + ' bezahlt)' : '');
+  }
+  function zahlungSub(z) {
+    if (z.frage) return 'Bitte wählen: einmalig oder Rhythmus der Raten';
+    return (z_rate(z) ? 'Vertrag in „Verträge & Fixkosten“ + wiederkehrende Frist' + (ratenEnde(z) ? ' · endet nach der letzten Rate (' + fmtDate(ratenEnde(z)) + ')' : '') : 'Frist + geplante Ausgabe in Finanzen + Termin') + (z.iban ? ' · IBAN ' + z.iban : '');
+  }
+  function ratenOffen(z) { const ges = zahl(z.raten_gesamt), bez = zahl(z.raten_bezahlt) || 0; return ges ? Math.max(0, ges - bez) : null; }
+  function ratenEnde(z) { const off = ratenOffen(z); if (!off || !z_rate(z)) return ''; const due = isDate(z.faellig) ? z.faellig : dshift(today(), 14); return addMonths(due, RHYTHMEN[z.rh] * (off - 1)); }
+  function rhythmusWahl(s) { const v = s.d.frage ? '' : (s.d.rh || 'einmalig');
+    return `<select class="egrh" data-egr="${s.id}" onclick="event.stopPropagation()">${s.d.frage ? '<option value="">Bitte wählen …</option>' : ''}${['einmalig', 'monatlich', 'vierteljährlich', 'halbjährlich', 'jährlich'].map(o => `<option value="${o}" ${o === v ? 'selected' : ''}>${o === 'einmalig' ? 'einmalig (ganzer Betrag)' : o}</option>`).join('')}</select>`; }
+  function rhythmusSetzen(s, wert, it) { if (!wert) return; const res = it.ki || {}; s.d.rh = RHYTHMEN[wert] ? wert : ''; s.d.frage = false; s.text = zahlungText(s.d, res); s.sub = zahlungSub(s.d); }
+  function ratenAnwenden(s, it, res, pid) {
+    const z = s.d, due = isDate(z.faellig) ? z.faellig : dshift(today(), 14), amt = Number(String(z.betrag).replace(/\./g, '').replace(',', '.')) || 0, an = zahlungAn(z, res);
+    const off = ratenOffen(z), bez = zahl(z.raten_bezahlt) || 0, ende = ratenEnde(z);
+    const wort = [an, res.titel, z.verwendungszweck, res.zusammenfassung].filter(Boolean).join(' ');
+    const kat = /versicher/i.test(wort) ? 'Versicherung' : /kredit|darlehen|finanzierung|ratenkauf/i.test(wort) ? 'Kredit' : 'Sonstiges';
+    S.contracts.push(markiere({ id: uid(), provider: an, category: kat, personId: pid, contactId: '', customerNo: String(z.verwendungszweck || '').slice(0, 60), payment: z.iban ? 'Überweisung' : 'Lastschrift',
+      amount: amt, interval: z.rh, start: due, end: ende, ratenEnde: ende, noticeMonths: '', renewalMonths: ende ? 0 : '', ended: false,
+      notes: ['Aus dem Eingang: ' + (it.titel || ''), off !== null ? 'Raten: ' + bez + ' bezahlt, ' + off + ' offen' : '', z.iban && 'IBAN: ' + z.iban].filter(Boolean).join('\n'), docId: it.docIds[0] || '' }, s.farbe, it));
+    S.tasks.push(markiere({ id: uid(), title: 'Rate: ' + z.betrag + ' € an ' + an, due, personId: pid, caseId: '', docId: it.docIds[0] || '', priority: 'normal', repeat: String(RHYTHMEN[z.rh]),
+      zBezahlt: bez, zOffen: off === null ? '' : off, notes: [z.verwendungszweck && 'Verwendungszweck: ' + z.verwendungszweck, z.iban && 'IBAN: ' + z.iban].filter(Boolean).join('\n'), done: false, created: today() }, s.farbe, it));
+    if (off !== 0) { S.events = S.events || []; S.events.push(markiere({ id: uid(), source: 'ki', kind: 'frist', title: 'Rate ' + z.betrag + ' € an ' + an, date: due, time: '', duration: 60, personId: pid, note: z.verwendungszweck || '', place: '', docId: it.docIds[0] || '', caseId: '', remind: [10080, 1440], created: today(), gDirty: true }, s.farbe, it)); }
+    buero({ an: 'finanzen', text: 'trägt die Raten als Vertrag ein: ' + z.betrag + ' € ' + z.rh });
+  }
+
   /* ---------- Vorschläge aus dem Gemini-Ergebnis ---------- */
   function vorschlaege(it, res) {
     const P = getPerson(it.personId), wer = P ? P.role : 'Allgemein', hoch = res.wichtigkeit === 'hoch', S_ = [];
@@ -91,10 +127,10 @@
       add(fr ? 'frist' : 'termin', (fr ? 'Frist' : 'Termin') + ' am ' + fmtDate(t.datum) + (t.uhrzeit ? ' um ' + t.uhrzeit : '') + ': ' + (t.titel || ''), [t.was_tun, t.ort].filter(Boolean).join(' · '),
         fr ? 'orange' : hoch ? 'rot' : 'orange', t);
     }
-    for (const z of Array.isArray(res.zahlungen) ? res.zahlungen : []) {
-      const betrag = String(z.betrag || '').trim(); if (!betrag) continue;
-      add('zahlung', 'Zahlung ' + betrag + ' € an ' + (z.empfaenger || res.absender || '?') + (isDate(z.faellig) ? ' bis ' + fmtDate(z.faellig) : ''),
-        'Frist + geplante Ausgabe in Finanzen + Termin' + (z.iban ? ' · IBAN ' + z.iban : ''), hoch ? 'rot' : 'orange', z);
+    for (const z0 of Array.isArray(res.zahlungen) ? res.zahlungen : []) {
+      const betrag = String(z0.betrag || '').replace(/\s*\(.*$/, '').trim(); if (!betrag) continue;
+      const z = Object.assign({}, z0, { betrag, rh: rhythmusVon(z0.rhythmus), frage: !rhythmusVon(z0.rhythmus) && z0.rhythmus !== 'einmalig' && /unklar/i.test(String(z0.rhythmus || '')) });
+      add('zahlung', zahlungText(z, res), zahlungSub(z), hoch ? 'rot' : 'orange', z);
     }
     const unt = (Array.isArray(res.unterlagen) ? res.unterlagen : []).filter(Boolean);
     if (unt.length) { const fr = (res.termine || []).find(t => isDate(t.datum)); add('unterlagen', 'Unterlagen einreichen' + (fr ? ' bis ' + fmtDate(fr.datum) : ''), unt.slice(0, 6).join(', '), 'orange', { liste: unt, due: fr ? fr.datum : dshift(today(), 14) }); }
@@ -140,6 +176,7 @@
           if (s.art === 'frist' && !unt) S.tasks.push(markiere({ id: uid(), title: String(t.titel || it.titel), due: t.datum, personId: pid, caseId: '', docId: it.docIds[0] || '', priority: s.farbe === 'rot' ? 'hoch' : 'normal', notes: t.was_tun || '', done: false, created: today() }, s.farbe, it));
           buero({ an: s.art === 'frist' ? 'fristen' : 'termine', text: (s.art === 'frist' ? 'trägt die Frist ein' : 'trägt den Termin ein') + ': ' + kurz(t.titel, 30) });
           out.push(s.text); }
+        else if (s.art === 'zahlung' && z_rate(s.d)) { ratenAnwenden(s, it, res, pid); out.push(s.text); }
         else if (s.art === 'zahlung') { const z = s.d, due = isDate(z.faellig) ? z.faellig : dshift(today(), 14), amt = Number(String(z.betrag).replace(/\./g, '').replace(',', '.')) || 0, an = z.empfaenger || res.absender || '';
           S.tasks.push(markiere({ id: uid(), title: 'Zahlen: ' + z.betrag + ' € an ' + an, due, personId: pid, caseId: '', docId: it.docIds[0] || '', priority: s.farbe === 'rot' ? 'hoch' : 'normal', notes: [z.verwendungszweck && 'Verwendungszweck: ' + z.verwendungszweck, z.iban && 'IBAN: ' + z.iban].filter(Boolean).join('\n'), done: false, created: today() }, s.farbe, it));
           if (amt) S.bookings.push(markiere({ id: uid(), date: due, type: 'aus', amount: amt, category: typeof autoCategory === 'function' ? autoCategory(an, z.verwendungszweck || '', 'aus') : 'Sonstiges', personId: pid, accountId: '', counterparty: an, text: (z.verwendungszweck || it.titel) + ' (geplant)', source: 'eingang', planned: true, contractId: '' }, s.farbe, it));
@@ -204,7 +241,7 @@
       <div class="egmeta small">${esc([it.von || k.absender, k.art, k.wichtigkeit && 'Wichtigkeit: ' + k.wichtigkeit].filter(Boolean).join(' · '))}</div>
       ${k.anliegen ? `<div class="eganl">${esc(k.anliegen)}</div>` : ''}
       <label class="small egper">Gehört zu <select data-egp="1">${['', ...S.persons.map(p => p.id)].map(v => `<option value="${v}" ${v === (it.personId || '') ? 'selected' : ''}>${v ? esc(getPerson(v).role) : 'Allgemein'}</option>`).join('')}</select></label>
-      <div class="egsteps">${it.schritte.map(s => `<label class="egstep"><input type="checkbox" data-egs="${s.id}" ${s.an ? 'checked' : ''}><span><b>${esc(s.text)}</b>${s.sub ? `<small>${esc(s.sub)}</small>` : ''}</span>${dot(s.farbe)}</label>`).join('')}</div>
+      <div class="egsteps">${it.schritte.map(s => `<label class="egstep"><input type="checkbox" data-egs="${s.id}" ${s.an ? 'checked' : ''}><span><b>${esc(s.text)}</b>${s.sub ? `<small>${esc(s.sub)}</small>` : ''}${s.art === 'zahlung' ? rhythmusWahl(s) : ''}</span>${dot(s.farbe)}</label>`).join('')}</div>
       <div class="acts"><button class="btn sm pri" data-cmd="eg" data-ea="ok" data-id="${it.id}">${icon('erledigt')}Bestätigen</button><button class="btn sm" data-cmd="eg" data-ea="spaeter" data-id="${it.id}">Später</button><button class="btn sm dan" data-cmd="eg" data-ea="ignorieren" data-id="${it.id}">Verwerfen</button>${it.docIds[0] ? `<button class="btn sm" data-cmd="eg" data-ea="doc" data-id="${it.id}">${icon('auge')}Datei</button>` : ''}</div>
       <div class="small muted">Nichts wird eingetragen, bevor du bestätigst.${it.typ === 'demo' ? ' (Probe – nur Demo-Daten)' : ''}</div>${demoMem}${auftragHTML(it)}</div>`;
   }
@@ -279,11 +316,15 @@
       <div class="acts"><button class="btn sm pri" data-cmd="eg" data-ea="ok" data-id="${it.id}">${icon('alle')}Ans Büro</button><button class="btn sm" data-cmd="eg" data-ea="nichtfragen" data-id="${it.id}" title="Bleibt im Posteingang, wird nicht bearbeitet und nicht mehr angeboten">${icon('schliessen')}Nicht mehr fragen</button><button class="btn sm" data-cmd="eg" data-ea="spaeter" data-id="${it.id}">Später</button><button class="btn sm" data-cmd="eg" data-ea="durchgehen" data-id="${it.id}">${icon('mail')}Einzeln durchgehen</button></div></div>`;
   }
   // „Alle auswählen“ in Auswahlkarten
+  // Rhythmus-Auswahl sofort merken (die Karte wird zwischendurch neu gezeichnet)
+  document.addEventListener('change', e => { const r = e.target.closest('[data-egr]'); if (!r) return; const box = r.closest('[data-eg]'), it = box && L().find(x => x.id === box.dataset.eg); const st = it && (it.schritte || []).find(q => q.id === r.dataset.egr); if (!st) return;
+    rhythmusSetzen(st, r.value, it); const lab = r.closest('.egstep'); if (lab) { const b = lab.querySelector('b'), sm = lab.querySelector('small'); if (b) b.textContent = st.text; if (sm) sm.textContent = st.sub; } save(); });
   document.addEventListener('change', e => { const a = e.target.closest('[data-egalle]'); if (!a) return; const box = a.closest('[data-eg]'); if (box) box.querySelectorAll('[data-egs]').forEach(x => { x.checked = a.checked; }); });
   async function aktion(id, a, panel) {
     const it = L().find(x => x.id === id); if (!it) return;
     const box = panel && panel.querySelector(`[data-eg="${id}"]`);
     const ids = box ? [...box.querySelectorAll('[data-egs]')].filter(x => x.checked).map(x => x.dataset.egs) : it.schritte.filter(s => s.an).map(s => s.id);
+    if (box) box.querySelectorAll('[data-egr]').forEach(x => { const st = (it.schritte || []).find(q => q.id === x.dataset.egr); if (st) rhythmusSetzen(st, x.value, it); });
     // Aufträge (eigene Aufgaben an Gemini) – Häkchen und Person vorher merken, damit das Neuzeichnen nichts zurücksetzt
     if (/^(auftrag|aufnochmal|aufweg|aufbrief)/.test(a)) {
       if (box && it.status === 'vorschlag' && it.typ !== 'mailwahl') { it.schritte.forEach(s => { s.an = ids.includes(s.id); }); const sel = box.querySelector('[data-egp]'); if (sel) it.personId = sel.value; }

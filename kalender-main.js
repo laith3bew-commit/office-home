@@ -50,10 +50,11 @@ Antworte NUR mit JSON nach diesem Schema, ohne Erklärungen:
  "wichtigkeit": "hoch (Frist/Geld/Rechtsfolge, schnell handeln) | mittel (etwas zu tun, Zeit vorhanden) | niedrig (nur zur Kenntnis / Bestätigung)",
  "anliegen": "1 Satz auf Deutsch: was der Absender konkret verlangt oder mitteilt",
  "unterlagen": [ "angeforderte Unterlage 1", "…" ],
- "zahlungen": [ { "betrag": "123,45", "empfaenger": "", "iban": "", "verwendungszweck": "", "faellig": "JJJJ-MM-TT oder leer" } ]
+ "zahlungen": [ { "betrag": "123,45 (bei Raten: Betrag EINER Rate)", "empfaenger": "", "iban": "", "verwendungszweck": "", "faellig": "JJJJ-MM-TT oder leer (bei Raten: nächste offene Rate)", "rhythmus": "einmalig | monatlich | vierteljährlich | halbjährlich | jährlich | unklar", "raten_gesamt": "Anzahl aller Raten als Zahl oder leer", "raten_bezahlt": "Anzahl schon bezahlter Raten als Zahl oder leer" } ]
 }
 Regeln: Nur Daten, die im Dokument stehen. Kontakte nur mit mindestens Organisation oder Name. Keine Kontakte für den Empfänger selbst oder die betroffene Person.
-Fristen aus Formulierungen wie „innerhalb von 2 Wochen nach Erhalt“ ausrechnen (Briefdatum + Frist, Zugang 3 Tage nach Briefdatum). Bei befristeten Bewilligungen oder Bescheiden das Ende in "gueltigkeit" eintragen.`;
+Fristen aus Formulierungen wie „innerhalb von 2 Wochen nach Erhalt“ ausrechnen (Briefdatum + Frist, Zugang 3 Tage nach Briefdatum). Bei befristeten Bewilligungen oder Bescheiden das Ende in "gueltigkeit" eintragen.
+Zahlungen: "rhythmus" nur "monatlich"/"vierteljährlich"/"halbjährlich"/"jährlich", wenn das Dokument regelmäßige Raten oder Beiträge nennt (z. B. Ratenzahlung, Monatsbeitrag, Abschlag); "einmalig" für einen einzelnen Betrag; "unklar", wenn nicht erkennbar ist, ob der Betrag einmalig oder regelmäßig ist.`;
 
   // Modell: gespeichertes oder leer (= automatisch das neueste „flash“-Modell aus Googles Liste).
   // Meldet Google, dass ein Modell nicht mehr verfügbar ist, wird automatisch gewechselt und gespeichert.

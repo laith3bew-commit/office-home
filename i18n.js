@@ -173,6 +173,7 @@ const W = {
   'Krankenkasse & Versichertennummer': 'التأمين الصحي ورقم المؤمَّن', 'Vollmacht vom': 'الوكالة بتاريخ', 'Umfang der Vollmacht': 'نطاق الوكالة', 'z. B. Generalvollmacht, Behörden, Bank': 'مثلاً: وكالة عامة، الجهات الرسمية، البنك', 'Herr': 'السيد', 'Frau': 'السيدة', '—': '—',
   'Neue Person': 'شخص جديد', 'Person hinzufügen ': 'إضافة شخص', 'Neuer Kontakt ': 'جهة اتصال جديدة', 'Wirklich löschen?': 'هل تريد الحذف فعلاً؟', 'schließen': 'إغلاق', 'Mehr': 'المزيد',
   // Büro-Platzhalter
+  "Zahlungsrhythmus / Wiederholen": "دورية الدفع / التكرار", "einmalig": "مرة وحدة", "Raten bereits bezahlt": "أقساط مدفوعة", "Raten noch offen": "أقساط باقية", "nur bei Raten": "بس للأقساط", "leer = ohne Ende": "فاضي = بدون نهاية", "einmalig (ganzer Betrag)": "مرة وحدة (المبلغ كامل)", "Bitte wählen …": "اختار …", "Bitte wählen: einmalig oder Rhythmus der Raten": "اختار: مرة وحدة ولا أقساط ودوريتها",
   'Das Büro läuft in einem eigenen Fenster – Rückfragen und Ereignisse siehst du hier.': 'المكتب شغّال بنافذة لحالها – الأسئلة والأحداث بتشوفها هون.', 'Keine offenen Rückfragen': 'ما في أسئلة مفتوحة', 'Noch nichts passiert': 'لسا ما صار شي',
   'Das Büro läuft in einem eigenen Fenster': 'المكتب يعمل في نافذة مستقلة', 'Büro-Fenster nach vorne holen': 'إحضار نافذة المكتب إلى الأمام', 'Zurück ins Programm holen': 'إعادته إلى البرنامج',
   'Du kannst das Fenster auf einen anderen Bildschirm ziehen und dort groß machen. Home Office merkt sich Bildschirm, Position und Größe für das nächste Mal.': 'يمكنك سحب النافذة إلى شاشة أخرى وتكبيرها هناك. يتذكر Home Office الشاشة والموضع والحجم للمرة القادمة.',
@@ -413,7 +414,7 @@ Object.assign(W, {
 const BQ = '„(.+?)“', bq = x => '«' + x + '»';
 R.unshift(
   [/^(Begrüßung|Rückfrage geklärt|Rückfrage|Antwort erhalten|Neuer Brief im Briefkasten|Frage von|Öffnet in Home Office): (.+)$/, (m, a, b) => W[a] + ': ' + T(b)],
-  [/^Frage von (.+)$/, (m, a) => 'سؤال من ' + a], [/^Live · (.+)$/, (m, a) => 'مباشر · ' + T(a)], [/^(\d+) arbeiten$/, (m, a) => a + ' يعملون'], [/^Rückfragen an dich \((\d+)\)$/, (m, a) => 'أسئلة لك (' + a + ')'], [/^· noch (\d+) Aufgabe\(n\)$/, (m, a) => '· متبقٍ ' + a + ' مهام'],
+  [/^Frage von (.+)$/, (m, a) => 'سؤال من ' + a], [/^(\d+) bezahlt$/, (m, a) => a + ' مدفوعة'], [/^(\d+) offen$/, (m, a) => a + ' باقية'], [/^Live · (.+)$/, (m, a) => 'مباشر · ' + T(a)], [/^(\d+) arbeiten$/, (m, a) => a + ' يعملون'], [/^Rückfragen an dich \((\d+)\)$/, (m, a) => 'أسئلة لك (' + a + ')'], [/^· noch (\d+) Aufgabe\(n\)$/, (m, a) => '· متبقٍ ' + a + ' مهام'],
   [new RegExp('^liest ' + BQ + '( mit Gemini)?$'), (m, a, g) => 'يقرأ ' + bq(a) + (g ? ' بواسطة Gemini' : '')], [new RegExp('^' + BQ + ' (geprüft und verteilt|gelesen und verteilt)$'), (m, a) => 'تم فحص ' + bq(a) + ' وتوزيعه'],
   [new RegExp('^legt ' + BQ + ' ab$'), (m, a) => 'يحفظ ' + bq(a)], [new RegExp('^' + BQ + ' im Archiv abgelegt$'), (m, a) => 'حُفظ ' + bq(a) + ' في الأرشيف'],
   [/^übernimmt (\d+) Termin\(e\) aus Google$/, (m, a) => 'ينقل ' + a + ' مواعيد من Google'], [/^(\d+) Termin\(e\) aus Google übernommen$/, (m, a) => 'نُقلت ' + a + ' مواعيد من Google'],
