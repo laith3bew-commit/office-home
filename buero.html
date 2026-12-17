@@ -34,7 +34,8 @@
   #log ul { list-style:none; margin:0; padding:0; } #log li { display:grid; grid-template-columns:8px 1fr; gap:8px; padding:6px 0; border-top:1px solid var(--linie); font-size:12.5px; }
   #log li:first-child { border-top:0; } #log li i { width:8px; height:8px; border-radius:50%; margin-top:6px; } #log li small { display:block; color:var(--muted); font-size:11px; }
   #fragen { position:absolute; top:70px; left:14px; width:320px; border-radius:18px; padding:12px 14px; z-index:5; display:none; }
-  #fragen.an { display:block; } .frage { padding:8px 0; border-top:1px solid var(--linie); font-size:13px; } .frage:first-of-type { border-top:0; }
+  #fragen.an { display:block; }
+  html.nurbuero #fragen, html.nurbuero #log { display:none !important; } /* eigenes Fenster: Tafeln stehen im Hauptfenster (Leon 17.12.2026) */ .frage { padding:8px 0; border-top:1px solid var(--linie); font-size:13px; } .frage:first-of-type { border-top:0; }
   .frage .opts { display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; }
   .schild { position:absolute; left:0; top:0; pointer-events:none; text-align:center; z-index:3; }
   .schild .k { display:inline-flex; flex-direction:column; align-items:center; padding:4px 10px; border-radius:12px; white-space:nowrap; }
@@ -99,6 +100,15 @@ const BRUECKE = window.bueroBridge || null;                       // eigenes Fen
 const FENSTER = !!BRUECKE;
 const IM_PROGRAMM = window.parent !== window || FENSTER;
 const anProgramm = m => { if (BRUECKE) BRUECKE.send(m); else if (window.parent !== window) parent.postMessage(m, "*"); };
+if (FENSTER) document.documentElement.classList.add("nurbuero");
+// Im eigenen Fenster gehen Rückfragen und Ereignisse ans Hauptfenster (dort angezeigt und beantwortet)
+let tafelT = null;
+function tafelnSenden() {
+  if (!FENSTER) return; clearTimeout(tafelT);
+  tafelT = setTimeout(() => anProgramm({ typ: "buero-tafeln",
+    fragen: FRAGEN.map(q => ({ k: q.k, name: q.m.name, text: q.f.text, optionen: q.f.optionen })),
+    log: LOG.map(e => ({ farbe: e.m ? e.m.kleid : "#A9B8CA", text: e.text, name: e.m ? e.m.name : "", zeit: e.zeit.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) })) }), 120);
+}
 let THEMA = Q.get("theme") || "system";
 if (THEMA === "system") THEMA = matchMedia("(prefers-color-scheme: dark)").matches ? "dunkel" : "hell";
 document.documentElement.dataset.theme = THEMA;
@@ -561,6 +571,7 @@ const GLOW_TEX = leinwand(128, 128, (g, w, h) => { const r = g.createRadialGradi
 const logListe = document.getElementById("logListe"), LOG = [];
 function log(m, text) {
   LOG.unshift({ m, text, zeit: new Date() }); LOG.length = Math.min(LOG.length, 14);
+  tafelnSenden();
   logListe.innerHTML = LOG.map(e => `<li><i style="background:${e.m ? e.m.kleid : "#A9B8CA"}"></i><div>${esc(e.text)}<small>${e.m ? esc(e.m.name) + " · " : ""}${e.zeit.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</small></div></li>`).join("");
 }
 
@@ -601,24 +612,29 @@ function bringe(m, ziel, w) {
 }
 
 /* ---------- Fragen des Sekretariats ---------- */
-const fragenEl = document.getElementById("fragen"), FRAGEN = [];
-function zeigeFrage(m, f) { FRAGEN.push({ m, f }); malFragen(); }
+const fragenEl = document.getElementById("fragen"), FRAGEN = []; let frageNr = 0;
+function zeigeFrage(m, f) { FRAGEN.push({ m, f, k: ++frageNr }); malFragen(); }
 function malFragen() {
   fragenEl.classList.toggle("an", FRAGEN.length > 0);
   fragenEl.innerHTML = `<h2 style="margin:0 0 6px;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)">Rückfragen an dich (${FRAGEN.length})</h2>` +
     FRAGEN.map((q, i) => `<div class="frage"><b>${esc(q.m.name)}:</b> ${esc(q.f.text)}<div class="opts">${q.f.optionen.map((o, j) => `<button class="btn" data-q="${i}" data-o="${j}">${esc(o)}</button>`).join("")}</div></div>`).join("");
   if (IM_PROGRAMM) anProgramm({ typ: "buero-fragen", anzahl: FRAGEN.length });
+  tafelnSenden();
 }
 fragenEl.addEventListener("click", e => {
   const b = e.target.closest("[data-q]"); if (!b) return;
-  const q = FRAGEN.splice(+b.dataset.q, 1)[0]; malFragen();
-  const antwort = q.f.optionen[+b.dataset.o];
+  beantworten(+b.dataset.q, +b.dataset.o);
+});
+function beantworten(idx, o) {
+  if (!FRAGEN[idx]) return;
+  const q = FRAGEN.splice(idx, 1)[0]; malFragen();
+  const antwort = q.f.optionen[o];
   log(q.m, "Antwort erhalten: " + antwort); sag(q.m, "Danke, ich mache weiter!", 3);
   if (IM_PROGRAMM && q.f.id) anProgramm({ typ: "buero-antwort", id: q.f.id, antwort });
   q.m.status = "arbeitet"; q.m.aktuell = { text: "arbeitet nach deiner Antwort weiter" };
   setTimeout(() => { if (FRAGEN.some(x => x.m === q.m)) { q.m.status = "wartet"; q.m.aktuell = { text: "wartet auf deine Antwort" }; return; }
     const w = q.f.danach || []; q.m.aktuell = { text: "verteilt die Aufgaben", weiter: w, dauer: 0, fertig: "Rückfrage geklärt: " + antwort }; aufgabeFertig(q.m); }, 2500);
-});
+}
 function notify(titel, text) { try { if ("Notification" in window && Notification.permission === "granted" && document.hidden) new Notification(window.ohT ? window.ohT(titel) : titel, { body: window.ohT ? window.ohT(text) : text }); } catch (e) {} }
 
 /* ---------- Szenarien (Demo – im Programm kommen echte Ereignisse) ---------- */
@@ -750,6 +766,8 @@ function empfang(d) {
   if (d.typ === "buero-ereignis" && d.aufgabe) { if (d.aufgabe.post) holePost(d.aufgabe); else gibAufgabe(d.aufgabe.an, d.aufgabe); }
   if (d.typ === "buero-stand") { letzterStand = Date.now(); if (typeof d.tresorOffen === "boolean") tresorOffen = d.tresorOffen; if (d.begruessung && !begruesst) begruessen(d.begruessung); if (d.morgen && !meeting) morgenbesprechung(d.morgen); }
   if (d.typ === "buero-sichtbar") sichtbar = !!d.sichtbar;
+  if (d.typ === "buero-frage-antwort") { const i = FRAGEN.findIndex(q => q.k === d.k); if (i >= 0) beantworten(i, +d.o || 0); }
+  if (d.typ === "buero-tafeln-bitte") tafelnSenden();
   if (d.typ === "buero-frage" && d.frage) {
     const m = (d.frage.von && leute.find(x => x.id === d.frage.von)) || L_("sekretariat"); // zuständiger Mitarbeiter fragt selbst (z. B. Erinnerung an neue Einträge) if (m.aktuell && m.status === "arbeitet") m.aufgaben.unshift(m.aktuell);
     m.auftrag = null; m.status = "wartet"; m.aktuell = { text: "wartet auf deine Antwort" }; m.fertigUm = null; zumPlatz(m, true);

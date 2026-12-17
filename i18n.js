@@ -173,6 +173,7 @@ const W = {
   'Krankenkasse & Versichertennummer': 'التأمين الصحي ورقم المؤمَّن', 'Vollmacht vom': 'الوكالة بتاريخ', 'Umfang der Vollmacht': 'نطاق الوكالة', 'z. B. Generalvollmacht, Behörden, Bank': 'مثلاً: وكالة عامة، الجهات الرسمية، البنك', 'Herr': 'السيد', 'Frau': 'السيدة', '—': '—',
   'Neue Person': 'شخص جديد', 'Person hinzufügen ': 'إضافة شخص', 'Neuer Kontakt ': 'جهة اتصال جديدة', 'Wirklich löschen?': 'هل تريد الحذف فعلاً؟', 'schließen': 'إغلاق', 'Mehr': 'المزيد',
   // Büro-Platzhalter
+  'Das Büro läuft in einem eigenen Fenster – Rückfragen und Ereignisse siehst du hier.': 'المكتب شغّال بنافذة لحالها – الأسئلة والأحداث بتشوفها هون.', 'Keine offenen Rückfragen': 'ما في أسئلة مفتوحة', 'Noch nichts passiert': 'لسا ما صار شي',
   'Das Büro läuft in einem eigenen Fenster': 'المكتب يعمل في نافذة مستقلة', 'Büro-Fenster nach vorne holen': 'إحضار نافذة المكتب إلى الأمام', 'Zurück ins Programm holen': 'إعادته إلى البرنامج',
   'Du kannst das Fenster auf einen anderen Bildschirm ziehen und dort groß machen. Home Office merkt sich Bildschirm, Position und Größe für das nächste Mal.': 'يمكنك سحب النافذة إلى شاشة أخرى وتكبيرها هناك. يتذكر Home Office الشاشة والموضع والحجم للمرة القادمة.',
   'Die Mitarbeiter arbeiten dort weiter mit deinen Daten – Rückfragen erscheinen im Büro-Fenster und als Zahl neben „Büro“ hier im Menü.': 'يواصل الموظفون العمل هناك ببياناتك – والأسئلة تظهر في نافذة المكتب وكرقم بجانب «المكتب» في القائمة هنا.',

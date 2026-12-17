@@ -291,6 +291,9 @@ Zahlen mit Punkt als Dezimaltrenner, ohne Tausenderpunkte und ohne Währung.`;
     try {
       if (art === 'qr') return { ok: true, bild: await require('qrcode').toDataURL(String(a.text || ''), { margin: 2, width: 420, errorCorrectionLevel: 'M' }) };
       if (art === 'anlegen') { const j = await gApi('POST', '/calendars', { summary: String(a.name || 'Dienstplan').slice(0, 120), timeZone: 'Europe/Berlin', description: 'Dienstplan aus Home Office' }); return { ok: true, id: j.id }; }
+      // Alle von Home Office angelegten Dienstplan-Kalender (zum Aufräumen gleichnamiger Doppelter beim Löschen)
+      if (art === 'kalListe') { const j = await gApi('GET', '/users/me/calendarList', null, { minAccessRole: 'owner', maxResults: '250' });
+        return { ok: true, items: (j.items || []).filter(k => k.description === 'Dienstplan aus Home Office' && !k.primary).map(k => ({ id: k.id, name: k.summary || '' })) }; }
       if (!calOk(a.cal)) return { ok: false, message: 'Ungültiger Kalender.' };
       if (art === 'pruefen') { const j = await gApi('GET', '/calendars/' + encodeURIComponent(a.cal)); return { ok: true, name: j.summary || '' }; }
       if (art === 'teilen') {

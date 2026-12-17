@@ -155,6 +155,8 @@ table.t{width:100%;border-collapse:collapse}
 .notes{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
 .note{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;cursor:pointer;min-height:120px;box-shadow:var(--shadow)}
 .note:hover{border-color:var(--accent2)}
+.butafel .bufrage{padding:10px 0;border-top:1px solid var(--line);font-size:13.5px}.butafel .bufrage:first-of-type{border-top:0}.butafel .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.bulog{list-style:none;margin:0;padding:0;max-height:62vh;overflow:auto}.bulog li{display:grid;grid-template-columns:8px 1fr;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}.bulog li:first-child{border-top:0}.bulog li i{width:8px;height:8px;border-radius:50%;margin-top:6px}.bulog small{display:block;color:var(--muted);font-size:11.5px}
 .note h4{margin:0 0 6px;font-family:var(--hand);font-weight:400;font-size:21px}
 .note,.card,.kcard,.ablk{min-width:0}
 .note h4,.note p,.card h4,.kcard .kt,.ablname,.eghead b,.cmdtile{overflow-wrap:anywhere;hyphens:auto} /* lange Wörter (z. B. Versicherungsnummernachweis) nicht über den Rand */
@@ -4418,13 +4420,27 @@ async function initKalender(){
 const BU = {frame:null, geladen:false, snap:null, fragen:0, theme:'', sessionGruss:false, sichtbar:false, extern:false};
 const buTheme = () => { if (document.documentElement.dataset.look === 'glas') return 'dunkel'; const t = themeGet(); return t === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dunkel' : 'hell') : t; };
 const buPost = m => { if (BU.extern) { if (BU.geladen) window.officeHome.bueroAnFenster(m); return; } if (BU.frame && BU.geladen) BU.frame.contentWindow.postMessage(m, '*'); };
-VIEWS.office = () => BU.extern ? `<div class="head"><div class="grow"><h1>${icon('alle')}Büro</h1></div></div>
-  <div class="card" style="max-width:640px"><h3>${icon('info')}Das Büro läuft in einem eigenen Fenster</h3>
-    <p style="margin-top:0">Du kannst das Fenster auf einen anderen Bildschirm ziehen und dort groß machen. Home Office merkt sich Bildschirm, Position und Größe für das nächste Mal.</p>
-    <p class="small muted">Die Mitarbeiter arbeiten dort weiter mit deinen Daten – Rückfragen erscheinen im Büro-Fenster und als Zahl neben „Büro“ hier im Menü.</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="bueroVor">${icon('alle')}Büro-Fenster nach vorne holen</button><button class="btn" data-act="bueroZurueck">${icon('pfeil-links')}Zurück ins Programm holen</button></div></div>`
+/* Büro im eigenen Fenster (Leon 17.12.2026): Rückfragen und Ereignisse bleiben hier im Hauptfenster, das Fenster zeigt nur das Büro */
+function buTafelnHTML(){
+  const t = BU.tafeln || {fragen:[], log:[]};
+  return `<div class="card butafel"><h3>${icon('info')}Rückfragen an dich (${t.fragen.length})</h3>
+      ${t.fragen.length ? t.fragen.map(q => `<div class="bufrage"><div><b>${esc(q.name)}:</b> ${esc(q.text)}</div><div class="acts">${(q.optionen || []).map((o, j) => `<button class="btn sm${j ? '' : ' pri'}" data-bu-k="${q.k}" data-bu-o="${j}">${esc(o)}</button>`).join('')}</div></div>`).join('') : '<div class="empty">Keine offenen Rückfragen</div>'}</div>
+    <div class="card butafel"><h3>${icon('trend')}Letzte Ereignisse</h3>
+      ${t.log.length ? `<ul class="bulog">${t.log.map(e => `<li><i style="background:${esc(e.farbe)}"></i><div>${esc(e.text)}<small>${e.name ? esc(e.name) + ' · ' : ''}${esc(e.zeit)}</small></div></li>`).join('')}</ul>` : '<div class="empty">Noch nichts passiert</div>'}</div>`;
+}
+function buTafelnNeu(){ const b = document.getElementById('buTafeln'); if (b) { b.innerHTML = buTafelnHTML(); if (typeof window.ohTranslate === 'function') window.ohTranslate(b); } }
+VIEWS.office = () => BU.extern ? `<div class="head"><div class="grow"><h1>${icon('alle')}Büro</h1><p class="sub" style="margin:0">Das Büro läuft in einem eigenen Fenster – Rückfragen und Ereignisse siehst du hier.</p></div>
+    <button class="btn" data-act="bueroZurueck">${icon('pfeil-links')}Zurück ins Programm holen</button><button class="btn pri" data-act="bueroVor">${icon('alle')}Büro-Fenster nach vorne holen</button></div>
+  <div class="grid g2" id="buTafeln">${buTafelnHTML()}</div>`
   : `<div id="bueroPlatz" style="height:100%;min-height:300px"></div>`;
-AFTER.office = () => { if (!BU.extern) buZeigen(true); };
+AFTER.office = () => {
+  if (!BU.extern) return buZeigen(true);
+  buPost({typ:'buero-tafeln-bitte'});
+  const b = document.getElementById('buTafeln'); if (!b) return;
+  b.addEventListener('click', e => { const k = e.target.closest('[data-bu-k]'); if (!k) return;
+    const nr = Number(k.dataset.buK); buPost({typ:'buero-frage-antwort', k:nr, o:Number(k.dataset.buO)});
+    if (BU.tafeln) { BU.tafeln.fragen = BU.tafeln.fragen.filter(q => q.k !== nr); buTafelnNeu(); } });
+};
 function buFrame(){
   if (BU.frame) return BU.frame;
   const f = document.createElement('iframe'); f.id = 'bueroFrame'; f.title = 'Büro';
@@ -4532,12 +4548,12 @@ const buFensterMoeglich = () => DESKTOP && !!window.officeHome.bueroFenster;
 async function buFensterAuf(){
   if (!buFensterMoeglich()) return toast('Ein eigenes Fenster gibt es nur im installierten Programm.');
   const r = await window.officeHome.bueroFenster(buTheme()); if (!r || !r.ok) return;
-  BU.extern = true; BU.geladen = false; BU.theme = buTheme(); BU.sessionGruss = false;
+  BU.extern = true; BU.geladen = false; BU.theme = buTheme(); BU.sessionGruss = false; BU.tafeln = {fragen:[], log:[]};
   if (BU.frame) { BU.frame.remove(); BU.frame = null; } BU.sichtbar = false;
   if (parseHash().route === 'office') render();
 }
 function buFensterZu(){
-  BU.extern = false; BU.geladen = false; BU.fragen = 0; renderNav(parseHash().route);
+  BU.extern = false; BU.geladen = false; BU.fragen = 0; BU.tafeln = null; renderNav(parseHash().route);
   buFrame(); if (parseHash().route === 'office') { render(); buZeigen(true); }
 }
 Object.assign(ACT, { bueroVor: () => window.officeHome.bueroFenster(buTheme()), bueroZurueck: () => window.officeHome.bueroZu() });
@@ -4545,6 +4561,7 @@ window.addEventListener('message', e => { if (BU.frame && e.source === BU.frame.
 function buEmpfang(d){
   if (d.typ === 'buero-hallo') { BU.geladen = true; buGruss(); buTick(); if (BU.sichtbar || BU.extern) buPost({typ:'buero-sichtbar', sichtbar:true}); }
   if (d.typ === 'buero-fenster') buFensterAuf();
+  if (d.typ === 'buero-tafeln') { BU.tafeln = {fragen:d.fragen || [], log:d.log || []}; if (BU.extern && parseHash().route === 'office') buTafelnNeu(); }
   if (d.typ === 'buero-dateien' && d.dateien && d.dateien.length && d.dateien[0] && d.dateien[0].data) d = Object.assign({}, d, {dateien:d.dateien.map(x => new File([x.data], x.name, {type:x.type}))});
   if (d.typ === 'buero-oeffnen' && d.route) location.hash = '#/' + d.route;
   if (d.typ === 'buero-team' && Array.isArray(d.leute)) { BU.team = d.leute; teamSenden(); }

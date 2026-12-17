@@ -385,7 +385,9 @@
   }
 
   /* ---------- Scannen (2.24, Leon): Seiten fotografieren → ein PDF → über Google Drive an den Computer (Zielordner + Scanner-Stapel) ---------- */
-  const SC = { seiten: [], titel: '', person: '', sendet: false };
+  const SC = { seiten: [], pdfs: [], titel: '', person: '', sendet: false }; // pdfs (Leon 17.12.2026): fertige PDF-Dateien, gehen unverändert je als eigenes Dokument an den Computer
+  const pdfSeiten = u8 => { try { const t = new TextDecoder('latin1').decode(u8); return (t.match(/\/Type\s*\/Page(?!s)/g) || []).length; } catch (x) { return 0; } }; // 0 = unbekannt (komprimierte PDF)
+  const ohneEndung = n => String(n || '').replace(/\.pdf$/i, '');
   const scId = () => Math.random().toString(36).slice(2, 10);
   async function seiteVerarbeiten(datei) {
     let bmp = await createImageBitmap(datei);
@@ -461,16 +463,19 @@
     if (!SC.person && profil) SC.person = profil;
     return `<div class="head"><div class="grow"><h1>${ic('scanner')}${T('Scannen', 'المسح', 'Scan')}</h1><p class="sub" style="margin:0">${T('Fotografiere die Seiten eines Briefs. Daraus wird ein PDF, das über dein Google Drive auf deinem Computer landet – auch wenn du unterwegs bist.', 'صوّر صفحات الرسالة. بيطلع منها PDF وبيوصل عالكمبيوتر تبعك عن طريق Google Drive – حتى لو كنت برّا البيت.', 'Photograph the pages of a letter. They become one PDF that reaches your computer via your Google Drive – even when you are away.')}</p></div></div>
       <div class="mob-scanknoepfe"><label class="btn pri">${ic('scanner')}${T('Seite fotografieren', 'صوّر صفحة', 'Take photo')}<input type="file" accept="image/*" capture="environment" data-ms="foto" hidden></label>
-        <label class="btn">${ic('upload')}${T('Aus der Galerie', 'من المعرض', 'From gallery')}<input type="file" accept="image/*" multiple data-ms="galerie" hidden></label></div>
-      ${SC.seiten.length ? `<div class="mob-seiten">${SC.seiten.map((x, i) => `<div class="mob-seite"><img src="${x.url}" alt=""><div class="mob-seitebar"><span class="small">${i + 1}</span>
+        <label class="btn">${ic('upload')}${T('Aus der Galerie', 'من المعرض', 'From gallery')}<input type="file" accept="image/*" multiple data-ms="galerie" hidden></label>
+        <label class="btn">${ic('dokumente')}${T('PDF-Dateien', 'ملفات PDF', 'PDF files')}<input type="file" accept="application/pdf,.pdf" multiple data-ms="pdf" hidden></label></div>
+      ${SC.pdfs.length ? `<div class="mob-pdfs">${SC.pdfs.map((x, i) => `<div class="mob-pdf">${ic('dokumente')}<div class="grow"><b>${e(x.name)}</b><span class="small muted">${x.seiten ? `${x.seiten} ${T(x.seiten === 1 ? 'Seite' : 'Seiten', 'صفحة', x.seiten === 1 ? 'page' : 'pages')} · ` : ''}${Math.max(1, Math.round(x.u8.length / 1024))} KB</span></div>
+        <button class="btn ghost sm" data-ms="pdfweg" data-i="${i}" title="${T('Entfernen', 'شيل', 'Remove')}">${ic('loeschen')}</button></div>`).join('')}</div>` : ''}
+      ${SC.seiten.length || SC.pdfs.length ? `${SC.seiten.length ? `<div class="mob-seiten">${SC.seiten.map((x, i) => `<div class="mob-seite"><img src="${x.url}" alt=""><div class="mob-seitebar"><span class="small">${i + 1}</span>
         <button class="btn ghost sm" data-ms="drehen" data-i="${i}" title="${T('Drehen', 'دوّر', 'Rotate')}">${ic('drehen')}</button>
         <button class="btn ghost sm" data-ms="ecken" data-i="${i}" title="${T('Ecken', 'الزوايا', 'Corners')}">${ic('scanner')}</button>
         <button class="btn ghost sm" data-ms="modus" data-i="${i}" title="${T('Dokument / S/W / Original', 'مستند / أبيض وأسود / أصلي', 'Document / B/W / Original')}">${modusName(x.mode)}</button>
-        <button class="btn ghost sm" data-ms="weg" data-i="${i}" title="${T('Seite entfernen', 'شيل الصفحة', 'Remove page')}">${ic('loeschen')}</button></div></div>`).join('')}</div>
+        <button class="btn ghost sm" data-ms="weg" data-i="${i}" title="${T('Seite entfernen', 'شيل الصفحة', 'Remove page')}">${ic('loeschen')}</button></div></div>`).join('')}</div>` : ''}
       <div class="card"><div class="fld"><label>${T('Titel (freiwillig)', 'العنوان (اختياري)', 'Title (optional)')}</label><input id="msTitel" maxlength="60" value="${e(SC.titel)}" placeholder="${T('z. B. Brief Krankenkasse', 'مثلاً رسالة التأمين الصحي', 'e.g. health insurance letter')}"></div>
         <div class="fld"><label>${T('Person', 'الشخص', 'Person')}</label><select id="msPerson"><option value="">—</option>${pers.map(p => `<option value="${e(p.id)}" ${SC.person === p.id ? 'selected' : ''}>${e(pName(p))}</option>`).join('')}</select></div>
-        <button class="btn pri" data-ms="senden" ${SC.sendet ? 'disabled' : ''} style="width:100%;justify-content:center;margin-top:6px">${ic('update')}${T('An den Computer senden', 'ابعت عالكمبيوتر', 'Send to computer')} (${SC.seiten.length} ${T(SC.seiten.length === 1 ? 'Seite' : 'Seiten', 'صفحة', SC.seiten.length === 1 ? 'page' : 'pages')})</button></div>`
-      : `<div class="empty">${T('Noch keine Seite. Tippe auf „Seite fotografieren“.', 'لسا ما في صفحات. كبوس «صوّر صفحة».', 'No pages yet. Tap “Take photo”.')}</div>`}`;
+        <button class="btn pri" data-ms="senden" ${SC.sendet ? 'disabled' : ''} style="width:100%;justify-content:center;margin-top:6px">${ic('update')}${T('An den Computer senden', 'ابعت عالكمبيوتر', 'Send to computer')} (${SC.pdfs.length ? `${SC.pdfs.length} PDF${SC.seiten.length ? ' + ' : ''}` : ''}${SC.seiten.length ? `${SC.seiten.length} ${T(SC.seiten.length === 1 ? 'Foto' : 'Fotos', 'صورة', SC.seiten.length === 1 ? 'photo' : 'photos')}` : ''})</button></div>`
+      : `<div class="empty">${T('Noch keine Seite. Tippe auf „Seite fotografieren“ oder wähle PDF-Dateien.', 'لسا ما في صفحات. كبوس «صوّر صفحة» أو اختار ملفات PDF.', 'No pages yet. Tap “Take photo” or choose PDF files.')}</div>`}`;
   }
   function scannerSeite() {
     VIEWS.scan = scanHTML;
@@ -481,6 +486,10 @@
     };
     document.addEventListener('change', async ev => {
       const inp = ev.target.closest('input[data-ms]'); if (!inp || !inp.files || !inp.files.length) return;
+      if (inp.dataset.ms === 'pdf') {
+        for (const f of inp.files) { if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) continue; const u8 = new Uint8Array(await f.arrayBuffer()); SC.pdfs.push({ name: f.name, u8, seiten: pdfSeiten(u8) }); }
+        inp.value = ''; try { render(); } catch (x) {} return;
+      }
       const h = typeof ladeStart === 'function' ? ladeStart('Seite wird verarbeitet …', 'عم نجهّز الصفحة …', 'Processing page …') : null;
       const neu = [];
       try { for (const f of inp.files) { const s = await seiteVerarbeiten(f); SC.seiten.push(s); neu.push(s); } } catch (x) { if (typeof toast === 'function') toast(T('Foto konnte nicht gelesen werden.', 'ما قدرنا نقرا الصورة.', 'The photo could not be read.')); }
@@ -495,16 +504,30 @@
       if (a === 'modus' && s) { s.mode = MODI[(MODI.indexOf(s.mode) + 1) % MODI.length]; await seiteZeichnen(s); return render(); }
       if (a === 'ecken' && s) { if (await ecken(s)) { await seiteZeichnen(s); render(); } return; }
       if (a === 'weg' && s) { SC.seiten.splice(Number(b.dataset.i), 1); return render(); }
-      if (a === 'senden' && SC.seiten.length && !SC.sendet) {
+      if (a === 'pdfweg') { SC.pdfs.splice(Number(b.dataset.i), 1); return render(); }
+      if (a === 'senden' && (SC.seiten.length || SC.pdfs.length) && !SC.sendet) {
         SC.sendet = true; render();
         const h = window.ohLade ? window.ohLade.start('Upload …') : null; let tick = null; // auf dem Handy bewusst die große Welle (ladeStart ruht dort)
         try {
+          const pers = (S.persons || []).find(q => q.id === SC.person), heute = typeof today === 'function' ? today() : new Date().toISOString().slice(0, 10);
+          const von = (window.ohSync && window.ohSync._intern.SY.st || {}).geraet ? window.ohSync._intern.SY.st.geraet.name : '';
+          // PDF-Dateien: unverändert, jede als eigenes Dokument (Titel = eigener Titel bei nur einer Datei ohne Fotos, sonst Dateiname)
+          const nurEins = SC.pdfs.length === 1 && !SC.seiten.length && SC.titel.trim();
+          while (SC.pdfs.length) {
+            const x = SC.pdfs[0], n = SC.pdfs.length + (SC.seiten.length ? 1 : 0);
+            if (h) h.prozent(0.9 * (1 - n / (n + 1)));
+            const r = await window.officeHome.scanSenden({ titel: nurEins ? SC.titel.trim() : ohneEndung(x.name), person: pName(pers), personId: pers ? pers.id : '', datum: heute, seiten: x.seiten || 1, von, datei: x.name }, x.u8);
+            if (!r.ok) throw new Error(r.message);
+            SC.pdfs.shift(); await new Promise(r2 => setTimeout(r2, 5)); // eigener Dateiname auf Drive (Zeitstempel)
+          }
+          if (!SC.seiten.length) { if (h) { h.prozent(1); await new Promise(r2 => setTimeout(r2, 350)); h.ende(true); } SC.titel = '';
+            if (typeof toast === 'function') toast(T('Gesendet – der Computer holt die PDFs beim nächsten Abgleich ab.', 'انبعتوا – الكمبيوتر بياخد ملفات الـ PDF بالتزامن الجاي.', 'Sent – the computer picks up the PDFs at the next sync.'));
+            try { if (window.ohBewegung) window.ohBewegung.vibrieren(30); } catch (x) {} SC.sendet = false; return render(); }
           const bilder = [];
           for (const [i, x] of SC.seiten.entries()) { if (h) h.prozent(0.45 * i / SC.seiten.length); await new Promise(r => setTimeout(r, 30)); const c = seiteFertig(x, 2480); const bl = await new Promise(rs => c.toBlob(rs, 'image/jpeg', x.mode === 'dok' ? 0.82 : 0.9)); bilder.push({ u8: new Uint8Array(await bl.arrayBuffer()), w: c.width, h: c.height }); }
           if (h) { h.prozent(0.5); let p = 0.5; tick = setInterval(() => { p = Math.min(0.95, p + (0.95 - p) * 0.08); h.prozent(p); }, 250); }
-          const pers = (S.persons || []).find(q => q.id === SC.person), heute = typeof today === 'function' ? today() : new Date().toISOString().slice(0, 10);
           const pdf = pdfAusJpegs(bilder, SC.titel);
-          const r = await window.officeHome.scanSenden({ titel: SC.titel.trim(), person: pName(pers), personId: pers ? pers.id : '', datum: heute, seiten: bilder.length, von: (window.ohSync && window.ohSync._intern.SY.st || {}).geraet ? window.ohSync._intern.SY.st.geraet.name : '' }, pdf);
+          const r = await window.officeHome.scanSenden({ titel: SC.titel.trim(), person: pName(pers), personId: pers ? pers.id : '', datum: heute, seiten: bilder.length, von }, pdf);
           clearInterval(tick);
           if (!r.ok) throw new Error(r.message);
           if (h) { h.prozent(1); await new Promise(r2 => setTimeout(r2, 350)); h.ende(true); }

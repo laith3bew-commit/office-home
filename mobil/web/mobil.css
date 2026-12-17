@@ -98,6 +98,10 @@ html.mobsperre #mobLeiste{display:none!important}
 /* 2.24: Scannen */
 .mob-scanknoepfe{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
 .mob-scanknoepfe .btn{flex:1;justify-content:center;min-height:48px}
+.mob-pdfs{display:flex;flex-direction:column;gap:8px;margin:0 0 14px}
+.mob-pdf{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.mob-pdf>svg{width:22px;height:22px;flex:none;color:var(--accent2)}
+.mob-pdf .grow{display:flex;flex-direction:column;min-width:0}.mob-pdf b{overflow-wrap:anywhere;font-size:13.5px}
 .mob-seiten{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
 .mob-seite{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .mob-seite img{display:block;width:100%;aspect-ratio:1/1.414;object-fit:contain;background:#fff}

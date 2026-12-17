@@ -277,7 +277,7 @@
     S.dpSchichten = L('dpSchichten').filter(s => s.kalId !== k.id);
     S.dpVorlagen = L('dpVorlagen').filter(v => v.kalId !== k.id);
     S.dpKalender = L('dpKalender').filter(x => x.id !== k.id);
-    S.dpKalWeg = L('dpKalWeg').filter(x => x.id !== k.id).concat({ id: k.id, personId: k.personId || '', gCalId: k.gCalId || '', at: jetzt(), gWeg: false });
+    S.dpKalWeg = L('dpKalWeg').filter(x => x.id !== k.id).concat({ id: k.id, personId: k.personId || '', gCalId: k.gCalId || '', gName: 'Dienstplan – ' + kalName(k), at: jetzt(), gWeg: false });
     if (UI.dpKal === k.id) UI.dpKal = '';
     const u = ui(); if (u.kal) uiSetzen({ kal: u.kal.filter(id => id !== k.id) });
     if (DP.mal && DP.mal.kalId === k.id) DP.mal = null;
@@ -465,6 +465,11 @@
     if (!gBereit() || DP.gBusy) return;
     DP.gBusy = true; DP.gMsg = ''; let geaendertG = false; const einzelFehler = [];
     try {
+      // Gleichnamige Doppelte bei Google mit löschen (Leon 17.12.2026: Kalender ganz weg – Google und alle Geräte)
+      const offenNamen = L('dpKalWeg').filter(w => !w.gWeg && w.gName);
+      if (offenNamen.length) { const r = await gDp('kalListe', {});
+        if (r.ok) { const benutzt = new Set(L('dpKalender').map(k => k.gCalId).filter(Boolean)), nm = x => String(x || '').trim().toLowerCase();
+          for (const w of offenNamen) for (const g of r.items) if (nm(String(g.name).split(' – ').slice(1).join(' – ')) === nm(String(w.gName).split(' – ').slice(1).join(' – ')) && !benutzt.has(g.id) && !L('dpGKalDel').includes(g.id)) L('dpGKalDel').push(g.id); } }
       for (const w of L('dpKalWeg')) if (!w.gWeg) { if (w.gCalId && !L('dpGKalDel').includes(w.gCalId) && !L('dpKalender').some(k => k.gCalId === w.gCalId)) L('dpGKalDel').push(w.gCalId); w.gWeg = true; geaendertG = true; }
       for (const cal of [...L('dpGKalDel')]) { const r = await gDp('kalLoeschen', { cal }); if (r.ok || r.nichtDa) { S.dpGKalDel = L('dpGKalDel').filter(c => c !== cal); geaendertG = true; } }
       for (const x of [...L('dpGDel')]) { const r = await gDp('loeschen', { cal: x.cal, id: x.gid }); if (r.ok || r.nichtDa) { S.dpGDel = L('dpGDel').filter(y => y.id !== x.id); geaendertG = true; } }
