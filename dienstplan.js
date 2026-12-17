@@ -389,7 +389,7 @@
   }
   async function dpGSync(manuell) {
     if (!gBereit() || DP.gBusy) return;
-    DP.gBusy = true; DP.gMsg = ''; let geaendertG = false;
+    DP.gBusy = true; DP.gMsg = ''; let geaendertG = false; const einzelFehler = [];
     try {
       for (const w of L('dpKalWeg')) if (!w.gWeg) { if (w.gCalId && !L('dpGKalDel').includes(w.gCalId) && !L('dpKalender').some(k => k.gCalId === w.gCalId)) L('dpGKalDel').push(w.gCalId); w.gWeg = true; geaendertG = true; }
       for (const cal of [...L('dpGKalDel')]) { const r = await gDp('kalLoeschen', { cal }); if (r.ok || r.nichtDa) { S.dpGKalDel = L('dpGKalDel').filter(c => c !== cal); geaendertG = true; } }
@@ -399,7 +399,7 @@
         for (const s of L('dpSchichten').filter(s => s.kalId === k.id && s.gDirty)) {
           let r = await gDp('upsert', { cal: k.gCalId, ev: evBody(s, k), id: s.gId || null });
           if (!r.ok && s.gId && r.nichtDa) r = await gDp('upsert', { cal: k.gCalId, ev: evBody(s, k), id: null });
-          if (!r.ok) { if (r.nichtDa) { k.gFehler = T('Google-Kalender nicht gefunden', 'كاليندر غوغل مو موجود', 'Google calendar not found'); break; } throw new Error(r.message); }
+          if (!r.ok) { if (r.nichtDa) { k.gFehler = T('Google-Kalender nicht gefunden', 'كاليندر غوغل مو موجود', 'Google calendar not found'); break; } einzelFehler.push(s.datum + ': ' + r.message); continue; } // eine kaputte Schicht hält die anderen nicht auf
           s.gId = r.id; s.gUpdated = r.updated; s.gDirty = false; geaendertG = true;
         }
         const r = await gDp('liste', { cal: k.gCalId, von: new Date(von + 'T00:00').toISOString(), bis: new Date(bis + 'T23:59').toISOString() });
@@ -408,6 +408,7 @@
         const gesehen = new Set();
         for (const g of r.items) {
           if (g.status === 'cancelled' || !g.start) continue; gesehen.add(g.id);
+          if (L('dpGDel').some(x => x.gid === g.id)) continue; // gerade in Home Office gelöscht (Löschen in Google steht noch aus) → nicht zurückholen
           const priv = (g.extendedProperties && g.extendedProperties.private) || {};
           let s = L('dpSchichten').find(x => x.kalId === k.id && x.gId === g.id) || (priv.ohDp && L('dpSchichten').find(x => x.id === priv.ohDp));
           if (s && (s.gDirty || g.updated === s.gUpdated)) continue;
@@ -422,7 +423,8 @@
         S.dpSchichten = L('dpSchichten').filter(s => !(s.kalId === k.id && s.gId && !s.gDirty && s.datum >= von && s.datum <= bis && !gesehen.has(s.gId)));
         if (S.dpSchichten.length !== vor) geaendertG = true;
       }
-      if (manuell) toast(T('Dienstplan mit Google abgeglichen', 'تزامن الدوام مع غوغل', 'Shift plan synced with Google'));
+      if (einzelFehler.length) DP.gMsg = T(einzelFehler.length + ' Schicht(en) nicht zu Google übertragen – ', einzelFehler.length + ' شفت ما انبعت لغوغل – ', einzelFehler.length + ' shift(s) not sent to Google – ') + einzelFehler.slice(0, 3).join(' · ');
+      else if (manuell) toast(T('Dienstplan mit Google abgeglichen', 'تزامن الدوام مع غوغل', 'Shift plan synced with Google'));
     } catch (err) { DP.gMsg = String(err.message || err); if (manuell) ohHinweis(T('Abgleich mit Google fehlgeschlagen: ', 'فشل التزامن مع غوغل: ', 'Sync with Google failed: ') + DP.gMsg); }
     finally { DP.gBusy = false; if (geaendertG) save(); const r = parseHash().route; if ((geaendertG || manuell || DP.gMsg) && (r === 'dienstplan' || (r === 'calendar' && !document.getElementById('modal')))) render(); }
   }

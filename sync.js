@@ -283,7 +283,10 @@
     const ops = ausstehend(lok.gbasis, fuer.rechte), hatOps = Object.keys(ops).length > 0;
     if (hatOps) { const oh = h(ops); if (oh !== lok.gGesendet) { lok.gseq = (Number(lok.gseq) || 0) + 1; const w = await OH.syncSenden(JSON.stringify({ v: 2, seq: lok.gseq, ops }), ''); if (!w.ok) throw new Error(w.message); lok.gGesendet = oh; } }
     const D = fuer.daten || {}, erg = JSON.parse(JSON.stringify(geraetTeil(D)));
-    if (hatOps && (fuer.quittiert || 0) < (lok.gseq || 0)) opsAnwenden(erg, ops); else lok.gGesendet = '';
+    // Nach dem Senden neu berechnen: enthält auch, was der Nutzer während des Sendens eingetragen/gelöscht hat
+    const ops2 = ausstehend(lok.gbasis, fuer.rechte), spaeter = h(ops2) !== h(ops);
+    if ((hatOps && (fuer.quittiert || 0) < (lok.gseq || 0)) || spaeter) opsAnwenden(erg, ops2); else lok.gGesendet = '';
+    if (spaeter) SY.nochmal = true;
     if (h(geraetTeil(S)) !== h(erg)) {
       for (const k of GKEYS) S[k] = erg[k]; S.persons = erg.persons; Object.assign(S.settings, erg.settings);
       SY.lok.letzte = abbild(S); await DB.put('kv', stateKey(), S); neuZeichnen();
@@ -322,18 +325,23 @@
         const R = await OH.syncHolen(); if (!R.ok) throw Object.assign(new Error(R.message), { fremd: R.fremd });
         const fern = R.vorhanden ? JSON.parse(R.daten) : null;
         const { out, konf, hier, dort, aend } = zusammen(fern);
-        if (hier) { anwenden(out.daten); SY.lok.letzte = abbild(S); await DB.put('kv', stateKey(), S); neuZeichnen(); aenderungenMelden(aend, fern && fern.geraet); }
+        // Stand JETZT festhalten (vor jedem await): Was der Nutzer während Senden/Speichern ändert, gehört NICHT zur Basis –
+        // sonst gilt es beim nächsten Abgleich als „dort gelöscht“ (Schicht verschwindet) bzw. „dort neu“ (Gelöschtes kommt zurück).
+        if (hier) anwenden(out.daten);
+        const basisJetzt = abbild(S), datenJetzt = fernAbbild();
+        if (hier) { SY.lok.letzte = basisJetzt; await DB.put('kv', stateKey(), S); neuZeichnen(); aenderungenMelden(aend, fern && fern.geraet); }
         if (fern) anzeigeUebernehmen(fern.anzeige);
         const anz = SY.st.mobil ? (fern && fern.anzeige) || null : anzeigeHier(), anzNeu = !SY.st.mobil && (!fern || h(fern.anzeige || null) !== h(anz));
         if (konf.length) konflikteMelden(konf);
         if (dort || !fern || anzNeu) {
-          const doc = { v: 1, geraet: SY.st.geraet.id, zeit: new Date().toISOString(), daten: fernAbbild(), zeiten: out.zeiten, geloescht: out.geloescht, anzeige: anz };
+          const doc = { v: 1, geraet: SY.st.geraet.id, zeit: new Date().toISOString(), daten: datenJetzt, zeiten: out.zeiten, geloescht: out.geloescht, anzeige: anz };
           const w = await OH.syncSenden(JSON.stringify(doc), R.vorhanden ? R.version : '');
           if (w.veraltet) continue;
           if (!w.ok) throw new Error(w.message);
           SY.lok.version = w.version;
         } else SY.lok.version = R.version;
-        SY.lok.basis = abbild(S); SY.lok.zeiten = out.zeiten; SY.lok.geloescht = out.geloescht; lokSpeichern();
+        SY.lok.basis = basisJetzt; SY.lok.zeiten = out.zeiten;
+        if (h(abbild(S)) !== h(basisJetzt)) SY.nochmal = true; // inzwischen geändert → gleich nochmal abgleichen SY.lok.geloescht = out.geloescht; lokSpeichern();
         await dateienAbgleichen(R.dateien);
         SY.zuletzt = Date.now(); SY.st.zuletzt = new Date().toISOString();
         break;

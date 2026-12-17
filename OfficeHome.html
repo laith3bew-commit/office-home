@@ -4170,6 +4170,7 @@ async function gSync(manual){
     const seen = new Set();
     for (const g of r.items) {
       if (g.status === 'cancelled' || !g.start) continue; seen.add(g.id);
+      if ((S.gDeleted || []).includes(g.id)) continue; // während des Abgleichs gelöscht → nicht zurückholen
       const priv = (g.extendedProperties && g.extendedProperties.private) || {};
       if (priv.ohTask || taskIds.has(g.id)) continue; // eigene Aufgaben-Einträge nicht als Termine zurückholen
       const e = S.events.find(x => x.googleId === g.id) || (priv.ohId && getEvent(priv.ohId));
