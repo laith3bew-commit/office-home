@@ -5,6 +5,9 @@
 (function () {
   /* ---------- Neuigkeiten je Version (neueste zuerst) ---------- */
   const NEU = [
+    { v: '2.26.3', datum: '2026-12-17', de: ['Dienstplan: Vorlagen per Häkchen auswählen, kopieren oder ausschneiden und in einem anderen Kalender einfügen (gleiches Kürzel wird ersetzt).', 'Stundennachweis: Urlaub und Krank mit Uhrzeit zählen jetzt als Stunden – in der Tageszeile, in Gesamt-STD und als eigene Zeilen.'],
+      ar: ['الدوام: اختار القوالب بالمربعات، انسخها أو قصّها والصقها بكاليندر تاني (القالب اللي إلو نفس الاختصار بيتبدّل).', 'كشف الساعات: الإجازة والمرض اللي إلهم وقت صاروا ينحسبو ساعات – بسطر اليوم، بالمجموع، وبسطور لحالهم.'],
+      en: ['Shift plan: select templates with checkboxes, copy or cut them and paste them into another calendar (same short code is replaced).', 'Timesheet: holiday and sick days with times now count as hours – in the day row, in the total and as separate rows.'] },
     { v: '2.26.2', datum: '2026-12-17', de: ['Synchronisation: Gelöschte Einträge und der Stand des letzten Abgleichs werden wieder zuverlässig gespeichert (Fehler aus 2.26.1 behoben).'],
       ar: ['التزامن: الأشياء المحذوفة وحالة آخر تزامن صاروا ينحفظو منيح متل قبل (انحلّت غلطة من 2.26.1).'],
       en: ['Sync: deleted entries and the state of the last sync are saved reliably again (fixes a bug from 2.26.1).'] },

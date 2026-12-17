@@ -74,8 +74,9 @@
   // Art für den Stundennachweis: fd | sd | team | urlaub | krank | frei | sonst
   function typ(s) {
     const v = D().vorlage(s.vorlageId), k = key(v), n = ((v && v.name) || s.titel || '').toLowerCase() + ' ' + ((v && v.kuerzel) || '').toLowerCase();
-    if (k === 'urlaub' || /urlaub|إجازة|holiday|vacation/.test(n)) return 'urlaub';
-    if (k === 'krank' || /krank|مرض|sick/.test(n)) return 'krank';
+    const kz = ((v && v.kuerzel) || '').trim().toLowerCase();
+    if (k === 'urlaub' || kz === 'u' || /urlaub|إجازة|holiday|vacation/.test(n)) return 'urlaub';
+    if (k === 'krank' || kz === 'k' || /krank|مرض|sick/.test(n)) return 'krank';
     if (k === 'frei' || (v && v.art === 'frei') || /\bfrei\b|wunsch|عطلة/.test(n)) return 'frei';
     if (/team|sitzung|besprechung/.test(n) || k === 'schulung' || (v && v.art === 'abwesend')) return dauer(s) ? 'team' : 'sonst';
     const b = minuten(beginnVon(s)); if (b == null) return 'sonst';
@@ -226,7 +227,7 @@
       const yk = 30, hk = 9, rh = 5.75; let y = yk;
       sp.forEach(([x, w, t]) => { g.rect(x, y, w, hk, { fill: '#E9EDF2', stroke: '#1B2A44', lw: .4 }); t.split('\n').forEach((z, i, a) => g.text(z, x + w / 2, y + (a.length > 1 ? 3.9 + i * 3.6 : 5.6), { size: 7.5, bold: true, align: 'center' })); });
       y += hk;
-      const S_ = { fd: 0, sd: 0, team: 0, pause: 0, pausen: 0, tageFd: 0, tageSd: 0, arbeit: 0, urlaub: 0, krank: 0, frei: 0, teamN: 0 }, teamTage = [];
+      const S_ = { fd: 0, sd: 0, team: 0, pause: 0, pausen: 0, tageFd: 0, tageSd: 0, arbeit: 0, urlaub: 0, krank: 0, frei: 0, teamN: 0, urlaubStd: 0, krankStd: 0 }, teamTage = [];
       for (let t = 1; t <= n; t++) {
         const iso = dIso(j, m, t), w = wtag(iso), sch = liste.filter(s => s.datum === iso), ty = sch.map(typ);
         const fd = sch.filter((s, i) => ty[i] === 'fd'), sd = sch.filter((s, i) => ty[i] === 'sd'), team = sch.filter((s, i) => ty[i] === 'team');
@@ -243,7 +244,11 @@
         if (vermerk && !fd.length && !sd.length) g.text(vermerk, sp[2][0] + 40, y + 4, { size: 8, kursiv: true, align: 'center' });
         else if (!fd.length && !sd.length && ft[iso]) g.text(ft[iso], sp[2][0] + 40, y + 4, { size: 6.5, kursiv: true, farbe: '#7A2A25', align: 'center', max: 78 });
         const arbeit = [...fd, ...sd], p = arbeit.reduce((a, s) => a + (dauer(s) ? pauseVon(s) : 0), 0), su = arbeit.reduce((a, s) => a + netto(s), 0);
-        if (arbeit.length) { g.text(String(p), sp[4][0] + sp[4][1] / 2, y + 4, { size: 7.5, align: 'center' }); g.text(hm(su), sp[5][0] + sp[5][1] / 2, y + 4, { size: 8, bold: true, align: 'center' }); }
+        // Urlaub/Krank mit Zeiten (Leon 17.12.2026): nur die Stunden in „Std Summe“, zählen zu Gesamt und eigener Zeile
+        const ur = sch.filter((s, i) => ty[i] === 'urlaub').reduce((a, s) => a + netto(s), 0), kr = sch.filter((s, i) => ty[i] === 'krank').reduce((a, s) => a + netto(s), 0);
+        S_.urlaubStd += ur; S_.krankStd += kr;
+        if (arbeit.length) { g.text(String(p), sp[4][0] + sp[4][1] / 2, y + 4, { size: 7.5, align: 'center' }); g.text(hm(su + ur + kr), sp[5][0] + sp[5][1] / 2, y + 4, { size: 8, bold: true, align: 'center' }); }
+        else if (ur + kr) g.text(hm(ur + kr), sp[5][0] + sp[5][1] / 2, y + 4, { size: 8, bold: true, align: 'center' });
         // Zählen
         fd.forEach(s => { S_.fd += netto(s); }); sd.forEach(s => { S_.sd += netto(s); });
         arbeit.forEach(s => { if (dauer(s) && pauseVon(s)) { S_.pause += pauseVon(s); S_.pausen++; } });
@@ -259,13 +264,14 @@
       if (S_.team) g.text(hm(S_.team), sp[5][0] + sp[5][1] / 2, y + 4.4, { size: 8, bold: true, align: 'center' });
       y += rh + 1;
       // Summenzeile wie im Formular
-      const sum = [[12, 44, 'STD FD:', hm(S_.fd)], [56, 40, 'STD SD:', hm(S_.sd)], [96, 64, 'Pause:', S_.pause + ' min'], [160, 38, 'Gesamt-STD:', hm(S_.fd + S_.sd + S_.team)]];
+      const sum = [[12, 44, 'STD FD:', hm(S_.fd)], [56, 40, 'STD SD:', hm(S_.sd)], [96, 64, 'Pause:', S_.pause + ' min'], [160, 38, 'Gesamt-STD:', hm(S_.fd + S_.sd + S_.team + S_.urlaubStd + S_.krankStd)]];
       sum.forEach(([x, w, l, v]) => { g.rect(x, y, w, 7, { fill: '#E9EDF2', stroke: '#1B2A44', lw: .4 }); g.text(l, x + 1.5, y + 4.7, { size: 7.5 }); g.text(v, x + w - 1.5, y + 4.7, { size: 8.5, bold: true, align: 'right' }); });
       y += 11;
       // Übersicht Tage und Stunden
       const blk = (x, titel, reihen) => { g.text(titel, x, y + 3, { size: 8, bold: true }); reihen.forEach(([l, v], i) => { const yy = y + 7.6 + i * 4.4; g.text(l, x, yy, { size: 7.8 }); g.text(v, x + 84, yy, { size: 7.8, bold: true, align: 'right' }); g.linie(x, yy + 1.2, x + 84, yy + 1.2, { punkte: true }); }); };
       blk(12, 'Tage im Monat', [['Gearbeitet', String(S_.arbeit)], ['davon Frühdienst', String(S_.tageFd)], ['davon Spätdienst', String(S_.tageSd)], ['Frei', String(S_.frei)], ['Urlaub', String(S_.urlaub)], ['Krank', String(S_.krank)]]);
-      blk(114, 'Stunden', [['Frühdienst', hm(S_.fd)], ['Spätdienst', hm(S_.sd)], ['Teamsitzung / Schulung' + (S_.teamN ? ' (' + S_.teamN + '×)' : ''), hm(S_.team)], ['Pausen (' + S_.pausen + '×)', hm(S_.pause)], ['Gesamt', hm(S_.fd + S_.sd + S_.team)]]);
+      blk(114, 'Stunden', [['Frühdienst', hm(S_.fd)], ['Spätdienst', hm(S_.sd)], ['Teamsitzung / Schulung' + (S_.teamN ? ' (' + S_.teamN + '×)' : ''), hm(S_.team)], ['Urlaub', hm(S_.urlaubStd)], ['Krank', hm(S_.krankStd)],
+        ['Pausen (' + S_.pausen + '×)', hm(S_.pause)], ['Gesamt', hm(S_.fd + S_.sd + S_.team + S_.urlaubStd + S_.krankStd)]]);
       // Fuß: Ort, Datum, Unterschrift
       const fy = 287; g.text(o.ort ? o.ort + ', ' : '', 12, fy - 1, { size: 9 }); g.linie(12 + (o.ort ? g.breite(o.ort + ', ', 9) : 0), fy, 90, fy, { farbe: '#1B2A44' });
       g.text('Unterschrift:', 105, fy - 1, { size: 9 }); g.linie(125, fy, 198, fy, { farbe: '#1B2A44' });

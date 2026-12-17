@@ -21,7 +21,7 @@
   const LS = 'oh-dp';
   const ui = () => { try { return Object.assign({ an: true, kal: null }, JSON.parse(localStorage.getItem(LS) || '{}')); } catch (e) { return { an: true, kal: null }; } };
   const uiSetzen = o => localStorage.setItem(LS, JSON.stringify(Object.assign(ui(), o)));
-  const DP = { mal: null, gBusy: false, gMsg: '' }; // mal = {kalId, vorlageId} während „Schichten eintragen“
+  const DP = { mal: null, gBusy: false, gMsg: '', wahl: new Set(), ablage: null }; // wahl/ablage = Vorlagen kopieren/ausschneiden und einfügen; mal = {kalId, vorlageId} während „Schichten eintragen“
 
   /* ---------- Startvorlagen ---------- */
   const START = [
@@ -237,7 +237,8 @@
           <button class="btn sm" data-act="dpKalWeg" data-id="${k.id}" title="${T('Löschen', 'حذف', 'Delete')}">${icon('loeschen')}</button>
           ${DESKTOP && gOk && !gNeu ? (k.gCalId ? `<button class="btn sm" data-act="dpGTeilen" data-id="${k.id}">${icon('personen')}${T('Teilen', 'مشاركة', 'Share')}</button><button class="btn sm" data-act="dpGQr" data-id="${k.id}">${icon('qr')}QR</button>`
             : `<button class="btn sm" data-act="dpGAnlegen" data-id="${k.id}">${icon('plus')}${T('Google-Kalender anlegen', 'إنشاء كاليندر غوغل', 'Create Google calendar')}</button>`) : ''}</td></tr>`; };
-    const vz = v => `<tr><td><span class="dpv mini" style="--c:${esc(v.farbe)};--t:${textFarbe(v.farbe)}"><b>${esc(v.kuerzel)}</b></span> <b>${esc(v.name)}</b></td><td class="small">${esc(ART_L[v.art] || '')}</td>
+    const darf = !document.documentElement.classList.contains('mob-nurlesen');
+    const vz = v => `<tr>${darf ? `<td style="width:28px"><input type="checkbox" data-act="dpVWahl" data-id="${v.id}"${DP.wahl.has(v.id) ? ' checked' : ''} title="${T('Auswählen', 'اختيار', 'Select')}"></td>` : ''}<td><span class="dpv mini" style="--c:${esc(v.farbe)};--t:${textFarbe(v.farbe)}"><b>${esc(v.kuerzel)}</b></span> <b>${esc(v.name)}</b></td><td class="small">${esc(ART_L[v.art] || '')}</td>
       <td class="small">${v.beginn ? esc(v.beginn + '–' + v.ende) : T('ganztags', 'طول النهار', 'all day')}${v.pause ? ' · ' + v.pause + ' min' : ''}</td><td class="small">${v.lohn ? esc(String(v.lohn).replace('.', ',')) + ' €/h' : ''}${v.ort ? ' · ' + esc(v.ort) : ''}</td>
       <td class="act"><button class="btn sm" data-act="dpVBearb" data-id="${v.id}">${icon('bearbeiten')}${T('Bearbeiten', 'تعديل', 'Edit')}</button></td></tr>`;
     return `<div class="head"><div class="grow"><h1>${icon('kalender')}${T('Dienstplan', 'الدوام', 'Shift plan')}</h1><p class="sub" style="margin:0">${T('Schichten liegen als Ebene im Kalender. Hier verwaltest du Kalender, Vorlagen und die Verbindung zu Google.', 'الشفتات طبقة بالكاليندر. هون بتدير الكاليندرات والقوالب والربط مع غوغل.', 'Shifts are a layer in the calendar. Manage calendars, templates and the Google link here.')}</p></div>
@@ -252,7 +253,8 @@
       ${akt ? `<div class="card"><h3>${icon('vorlage')}${T('Vorlagen', 'القوالب', 'Templates')} · ${esc(kalName(akt))}</h3>
         <div style="overflow-x:auto"><table class="t">${vorlagenVon(akt.id).map(vz).join('') || `<tr><td class="muted">${T('Noch keine Vorlagen', 'لسا ما في قوالب', 'No templates yet')}</td></tr>`}</table></div>
         <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn sm" data-act="dpVNeu">${icon('plus')}${T('Neue Vorlage', 'قالب جديد', 'New template')}</button>
-        ${!vorlagenVon(akt.id).length ? `<button class="btn sm" data-act="dpVStart">${T('Startvorlagen anlegen', 'حط القوالب الأساسية', 'Add starter templates')}</button>` : ''}</div></div>` : ''}
+        ${!vorlagenVon(akt.id).length ? `<button class="btn sm" data-act="dpVStart">${T('Startvorlagen anlegen', 'حط القوالب الأساسية', 'Add starter templates')}</button>` : ''}
+        ${darf ? ablageLeiste(akt) : ''}</div></div>` : ''}
       <div class="card"><h3>${icon('einstellungen')}${T('Einstellungen', 'الإعدادات', 'Settings')}</h3>
         <div class="small muted" style="margin-bottom:6px">${T('Nachtschicht über Mitternacht zählen', 'حساب الشفت الليلي بعد نص الليل', 'Count night shifts over midnight')}</div>
         <span class="segs"><button class="seg ${cfg().nacht !== 'start' ? 'on' : ''}" data-act="dpNacht" data-id="aufteilen">${T('Stunden aufteilen', 'تقسيم الساعات', 'Split hours')}</button><button class="seg ${cfg().nacht === 'start' ? 'on' : ''}" data-act="dpNacht" data-id="start">${T('Ganz zum Starttag', 'كلها ليوم البداية', 'All to start day')}</button></span></div>`;
@@ -326,6 +328,64 @@
   }
   ACT.dpVNeu = () => vorlageForm(null, UI.dpKal);
   ACT.dpVBearb = d => vorlageForm(vorlage(d.id));
+
+  /* ---------- Vorlagen kopieren / ausschneiden / einfügen (Leon 17.12.2026) ----------
+     Auswahl per Kästchen, „Kopieren“ oder „Ausschneiden“, im anderen Kalender „Einfügen“.
+     Gleiches Kürzel im Ziel → die Vorlage dort wird ersetzt (ID bleibt, ihre Schichten übernehmen die neuen Zeiten).
+     Ausschneiden: nach dem Einfügen verschwindet die Vorlage im Quellkalender, ihre Schichten behalten den Namen. */
+  const VFELDER = ['name', 'kuerzel', 'farbe', 'icon', 'art', 'beginn', 'ende', 'pause', 'ort', 'lohn', 'zNacht', 'zSonntag', 'zFeiertag', 'zFest', 'erinnerung', 'notiz'];
+  function ablageLeiste(akt) {
+    const ids = vorlagenVon(akt.id).map(v => v.id); for (const id of [...DP.wahl]) if (!ids.includes(id)) DP.wahl.delete(id);
+    const n = DP.wahl.size, a = DP.ablage, alle = ids.length && n === ids.length;
+    const aN = a ? a.ids.filter(vorlage).length : 0;
+    return `<span class="sp" style="flex:1"></span>
+      ${ids.length ? `<button class="btn sm" data-act="dpVAlle">${alle ? T('Auswahl aufheben', 'إلغاء الاختيار', 'Clear selection') : T('Alle auswählen', 'اختيار الكل', 'Select all')}</button>` : ''}
+      ${n ? `<button class="btn sm" data-act="dpVKopie">${icon('kopieren')}${T('Kopieren', 'نسخ', 'Copy')} (${n})</button>
+        <button class="btn sm" data-act="dpVSchnitt">${T('Ausschneiden', 'قص', 'Cut')} (${n})</button>` : ''}
+      ${aN && a.von !== akt.id ? `<button class="btn sm pri" data-act="dpVEinf">${T('Einfügen', 'لصق', 'Paste')} (${aN}${a.schnitt ? ' · ' + T('verschieben', 'نقل', 'move') : ''})</button>
+        <button class="btn sm" data-act="dpVAblageWeg" title="${T('Zwischenablage leeren', 'تفريغ الحافظة', 'Clear clipboard')}">${icon('schliessen')}</button>` : ''}
+      ${aN && a.von === akt.id ? `<span class="small muted">${aN} ${a.schnitt ? T('ausgeschnitten – anderen Kalender wählen und einfügen', 'مقصوص – اختار كاليندر تاني والصق', 'cut – choose another calendar and paste') : T('kopiert – anderen Kalender wählen und einfügen', 'منسوخ – اختار كاليندر تاني والصق', 'copied – choose another calendar and paste')}</span>` : ''}`;
+  }
+  ACT.dpVWahl = d => { DP.wahl.has(d.id) ? DP.wahl.delete(d.id) : DP.wahl.add(d.id); render(); };
+  ACT.dpVAlle = () => { const ids = vorlagenVon(UI.dpKal).map(v => v.id); if (DP.wahl.size === ids.length) DP.wahl.clear(); else ids.forEach(id => DP.wahl.add(id)); render(); };
+  const ablegen = schnitt => { if (!DP.wahl.size) return; DP.ablage = { ids: [...DP.wahl], von: UI.dpKal, schnitt }; DP.wahl.clear();
+    if (typeof toast === 'function') toast(T('In der Zwischenablage – jetzt den anderen Kalender wählen und „Einfügen“.', 'بالحافظة – هلق اختار الكاليندر التاني واكبس «لصق».', 'On the clipboard – now choose the other calendar and “Paste”.')); render(); };
+  ACT.dpVKopie = () => ablegen(false);
+  ACT.dpVSchnitt = () => ablegen(true);
+  ACT.dpVAblageWeg = () => { DP.ablage = null; render(); };
+  function vorlagenEinfuegen(zielId, a) {
+    const ziel = kal(zielId); if (!ziel || !a) return 0;
+    const quellen = a.ids.map(vorlage).filter(v => v && v.kalId !== zielId); let n = 0;
+    for (const q of quellen) {
+      const werte = {}; for (const f of VFELDER) werte[f] = q[f] === undefined ? '' : q[f];
+      const gleich = vorlagenVon(zielId).find(v => String(v.kuerzel || '').trim().toLowerCase() === String(q.kuerzel || '').trim().toLowerCase());
+      if (gleich) {
+        const alt = Object.assign({}, gleich); Object.assign(gleich, werte);
+        for (const s of L('dpSchichten').filter(s => s.vorlageId === gleich.id)) {
+          if (s.beginn === alt.beginn && s.ende === alt.ende) { s.beginn = gleich.beginn; s.ende = gleich.ende; }
+          if (s.pause === alt.pause) s.pause = gleich.pause;
+          s.gDirty = true;
+        }
+      } else {
+        // feste Art (Urlaub, Krank …) bleibt erkennbar: gleiche ID-Form dpv_<Kalender>_<Art>, wenn frei
+        const art = /_(frueh|spaet|nacht|frei|urlaub|krank|schulung)$/.exec(q.id || ''), fest = art && 'dpv_' + zielId + '_' + art[1];
+        L('dpVorlagen').push(Object.assign({ id: fest && !vorlage(fest) ? fest : uid(), kalId: zielId, pos: vorlagenVon(zielId).length }, werte));
+      }
+      if (a.schnitt) {
+        for (const s of L('dpSchichten').filter(s => s.vorlageId === q.id)) { s.titel = q.name; s.vorlageId = ''; s.gDirty = true; }
+        S.dpVorlagen = L('dpVorlagen').filter(x => x.id !== q.id);
+        const qk = kal(q.kalId); if (qk && !vorlagenVon(qk.id).length) qk.leer = true;
+      }
+      n++;
+    }
+    if (n) ziel.leer = false;
+    return n;
+  }
+  ACT.dpVEinf = () => { const a = DP.ablage; const n = vorlagenEinfuegen(UI.dpKal, a);
+    if (a && a.schnitt) DP.ablage = null;
+    if (n) { geaendert(); if (typeof toast === 'function') toast(T(`${n} Vorlagen eingefügt`, `انلصق ${n} قالب`, `${n} templates pasted`)); }
+    render(); };
+  window.ohDPVorlagenEinfuegen = vorlagenEinfuegen; // für Tests
 
   /* ---------- Google ---------- */
   const gDp = (art, a) => OH.gDp ? OH.gDp(art, a) : Promise.resolve({ ok: false, message: 'Nur im Programm am Computer.' });
