@@ -5,6 +5,9 @@
 (function () {
   /* ---------- Neuigkeiten je Version (neueste zuerst) ---------- */
   const NEU = [
+    { v: '2.26.2', datum: '2026-12-17', de: ['Synchronisation: Gelöschte Einträge und der Stand des letzten Abgleichs werden wieder zuverlässig gespeichert (Fehler aus 2.26.1 behoben).'],
+      ar: ['التزامن: الأشياء المحذوفة وحالة آخر تزامن صاروا ينحفظو منيح متل قبل (انحلّت غلطة من 2.26.1).'],
+      en: ['Sync: deleted entries and the state of the last sync are saved reliably again (fixes a bug from 2.26.1).'] },
     { v: '2.26.1', datum: '2026-12-17', de: ['Behoben: Schichten und Termine, die man während eines Abgleichs eingetragen oder gelöscht hat, verschwanden plötzlich bzw. kamen zurück – am Computer, auf dem Handy und im Google-Kalender.', 'Eine einzelne fehlerhafte Schicht stoppt die Übertragung zu Google nicht mehr; die übrigen kommen an. Was nicht übertragen werden konnte, steht auf der Seite Dienstplan unter „Mit Google abgleichen“.', 'Gelöschte Termine werden nicht mehr aus Google zurückgeholt.'],
       ar: ['انحلّت: الشفتات والمواعيد يلي كنت تضيفها أو تحذفها وقت التزامن كانت تختفي فجأة أو ترجع – عالكمبيوتر وعالموبايل وبتقويم غوغل.', 'شفت واحد فيه غلط ما عاد يوقّف الإرسال لغوغل؛ الباقي بيوصل. ويلي ما انبعت بيطلع بصفحة الدوام تحت «Mit Google abgleichen».', 'المواعيد المحذوفة ما عادت ترجع من غوغل.'],
       en: ['Fixed: shifts and appointments added or deleted during a sync suddenly disappeared or came back – on the computer, the phone and in Google Calendar.', 'A single faulty shift no longer stops the transfer to Google; the others arrive. Anything that could not be sent is listed on the Shift plan page under “Sync with Google”.', 'Deleted appointments are no longer pulled back from Google.'] },

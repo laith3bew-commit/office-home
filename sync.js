@@ -341,7 +341,8 @@
           SY.lok.version = w.version;
         } else SY.lok.version = R.version;
         SY.lok.basis = basisJetzt; SY.lok.zeiten = out.zeiten;
-        if (h(abbild(S)) !== h(basisJetzt)) SY.nochmal = true; // inzwischen geändert → gleich nochmal abgleichen SY.lok.geloescht = out.geloescht; lokSpeichern();
+        SY.lok.geloescht = out.geloescht; lokSpeichern();
+        if (h(abbild(S)) !== h(basisJetzt)) SY.nochmal = true; // inzwischen geändert → gleich nochmal abgleichen
         await dateienAbgleichen(R.dateien);
         SY.zuletzt = Date.now(); SY.st.zuletzt = new Date().toISOString();
         break;
