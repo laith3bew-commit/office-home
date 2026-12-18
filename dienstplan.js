@@ -2,7 +2,7 @@
    Entscheidungen: schichtkalender/ENTSCHEIDUNGEN_INTEGRATION.md (Leon, 15.12.2026).
    Daten (oberste Ebene von S, damit die Synchronisation je Eintrag zusammenführt):
      S.dpKalender  [{id, personId, name, farbe, gCalId, gTeilen:[E-Mail]}]   – je Person einer (+ freie Zusatzkalender)
-     S.dpVorlagen  [{id, kalId, name, kuerzel, farbe, icon, art:schicht|frei|abwesend, beginn, ende, pause, ort, lohn, zNacht, zSonntag, zFeiertag, zFest, erinnerung, notiz, pos}]
+     S.dpVorlagen  [{id, kalId, name, kuerzel, farbe, icon, art:schicht|frei|abwesend, beginn, ende, pause, ort, erinnerung, notiz, pos}]
      S.dpSchichten [{id, kalId, datum, vorlageId, titel, beginn, ende, pause, notiz, gId, gUpdated, gDirty}]
      S.dpGDel      [{id, cal, gid}]  – in Home Office gelöschte Schichten, die noch aus Google entfernt werden müssen
      S.settings.dienstplan = {nacht: 'aufteilen'|'start'}
@@ -52,7 +52,7 @@
   function vorlagenAnlegen(k) {
     START.forEach(([key, kz, name, farbe, art, b, e, p], i) => {
       const id = 'dpv_' + k.id + '_' + key; if (vorlage(id)) return;
-      L('dpVorlagen').push({ id, kalId: k.id, name, kuerzel: kz, farbe, icon: 'kalender', art, beginn: b, ende: e, pause: p, ort: '', lohn: '', zNacht: '', zSonntag: '', zFeiertag: '', zFest: '', erinnerung: art === 'schicht' ? 60 : '', notiz: '', pos: i });
+      L('dpVorlagen').push({ id, kalId: k.id, name, kuerzel: kz, farbe, icon: 'kalender', art, beginn: b, ende: e, pause: p, ort: '', erinnerung: '', notiz: '', pos: i });
     });
   }
   // Kalender je Person (+ „Ich“, falls es kein eigenes Profil gibt) – feste IDs, damit PC und Handy dasselbe anlegen
@@ -239,7 +239,7 @@
             : `<button class="btn sm" data-act="dpGAnlegen" data-id="${k.id}">${icon('plus')}${T('Google-Kalender anlegen', 'إنشاء كاليندر غوغل', 'Create Google calendar')}</button>`) : ''}</td></tr>`; };
     const darf = !document.documentElement.classList.contains('mob-nurlesen');
     const vz = v => `<tr>${darf ? `<td style="width:28px"><input type="checkbox" data-act="dpVWahl" data-id="${v.id}"${DP.wahl.has(v.id) ? ' checked' : ''} title="${T('Auswählen', 'اختيار', 'Select')}"></td>` : ''}<td><span class="dpv mini" style="--c:${esc(v.farbe)};--t:${textFarbe(v.farbe)}"><b>${esc(v.kuerzel)}</b></span> <b>${esc(v.name)}</b></td><td class="small">${esc(ART_L[v.art] || '')}</td>
-      <td class="small">${v.beginn ? esc(v.beginn + '–' + v.ende) : T('ganztags', 'طول النهار', 'all day')}${v.pause ? ' · ' + v.pause + ' min' : ''}</td><td class="small">${v.lohn ? esc(String(v.lohn).replace('.', ',')) + ' €/h' : ''}${v.ort ? ' · ' + esc(v.ort) : ''}</td>
+      <td class="small">${v.beginn ? esc(v.beginn + '–' + v.ende) : T('ganztags', 'طول النهار', 'all day')}${v.pause ? ' · ' + v.pause + ' min' : ''}</td><td class="small">${v.ort ? esc(v.ort) : ''}</td>
       <td class="act"><button class="btn sm" data-act="dpVBearb" data-id="${v.id}">${icon('bearbeiten')}${T('Bearbeiten', 'تعديل', 'Edit')}</button></td></tr>`;
     return `<div class="head"><div class="grow"><h1>${icon('kalender')}${T('Dienstplan', 'الدوام', 'Shift plan')}</h1><p class="sub" style="margin:0">${T('Schichten liegen als Ebene im Kalender. Hier verwaltest du Kalender, Vorlagen und die Verbindung zu Google.', 'الشفتات طبقة بالكاليندر. هون بتدير الكاليندرات والقوالب والربط مع غوغل.', 'Shifts are a layer in the calendar. Manage calendars, templates and the Google link here.')}</p></div>
       <button class="btn" data-act="dpPdf">${icon('pdf')}${T('PDF / Stundennachweis', 'PDF / كشف الساعات', 'PDF / timesheet')}</button>
@@ -291,26 +291,37 @@
       + (k.gCalId ? T(', dazu der Google-Kalender „Dienstplan – ' + kalName(k) + '“.', '، ومعهم كاليندر غوغل «Dienstplan – ' + kalName(k) + '».', ', as well as the Google calendar “Dienstplan – ' + kalName(k) + '”.') : '.');
     if (await ohFrage(txt, { titel: T('Kalender löschen', 'حذف الكاليندر', 'Delete calendar'), ja: 'Löschen', gefahr: true, bestaetigen: 'halten' })) kalEntfernen(k); };
   ACT.dpKalBearb = d => { const k = kal(d.id); if (!k) return;
-    openForm({ title: T('Kalender bearbeiten', 'تعديل الكاليندر', 'Edit calendar'), data: { name: k.name || kalName(k), farbe: kalFarbe(k) },
-      fields: [{ k: 'name', l: T('Name', 'الاسم', 'Name'), req: 1 }, { k: 'farbe', l: T('Farbe', 'اللون', 'Colour'), t: 'color' }],
-      onSave: v => { k.name = v.name; k.farbe = v.farbe; save(); render(); },
+    openForm({ title: T('Kalender bearbeiten', 'تعديل الكاليندر', 'Edit calendar'), data: { name: k.name || kalName(k), farbe: kalFarbe(k), erinnerung: kalErinnerung(k) },
+      fields: [{ k: 'name', l: T('Name', 'الاسم', 'Name'), req: 1 }, { k: 'farbe', l: T('Farbe', 'اللون', 'Colour'), t: 'color' },
+        { k: 'erinnerung', l: T('Erinnerung vor jeder Schicht', 'التذكير قبل كل شفت', 'Reminder before every shift'), t: 'select', o: ERINNERUNG }],
+      onSave: v => { k.name = v.name; k.farbe = v.farbe;
+        const neuE = v.erinnerung === '' ? '' : Number(v.erinnerung);
+        if (String(neuE) !== String(kalErinnerung(k))) { k.erinnerung = neuE;
+          // Schichten ab heute neu an Google schicken (Erinnerung geändert)
+          for (const s of L('dpSchichten')) if (s.kalId === k.id && s.datum >= today()) s.gDirty = true;
+          geaendert(); } else save();
+        render(); },
       onDelete: () => kalEntfernen(k) }); };
 
   const ERINNERUNG = [{ v: '', l: T('keine', 'بلا', 'none') }, { v: 30, l: '30 min' }, { v: 60, l: T('1 Stunde', 'ساعة', '1 hour') }, { v: 120, l: T('2 Stunden', 'ساعتين', '2 hours') }, { v: 180, l: T('3 Stunden', '3 ساعات', '3 hours') }, { v: 720, l: T('12 Stunden', '12 ساعة', '12 hours') }, { v: 1440, l: T('1 Tag', 'يوم', '1 day') }];
+  // Erinnerung (Leon 18.12.2026): einmal im Kalender; die Vorlage kann abweichen ('' = wie Kalender, 0 = keine)
+  const kalErinnerung = k => k && k.erinnerung !== undefined ? k.erinnerung : 60;
+  const ERINNERUNG_V = () => [{ v: '', l: T('wie Kalender', 'متل الكاليندر', 'as calendar') }, { v: 0, l: T('keine', 'بلا', 'none') }, ...ERINNERUNG.slice(1)];
+  function erinnerungVon(v, s) { if (v && v.erinnerung !== '' && v.erinnerung != null) return Number(v.erinnerung) || 0;
+    return Number(kalErinnerung(kal((v && v.kalId) || (s && s.kalId)))) || 0; }
   function vorlageForm(v, kalId) {
     const neu = !v;
     openForm({ title: neu ? T('Neue Vorlage', 'قالب جديد', 'New template') : T('Vorlage bearbeiten', 'تعديل القالب', 'Edit template'),
-      data: v ? Object.assign({}, v) : { farbe: '#A9B8CA', art: 'schicht', icon: 'kalender', beginn: '08:00', ende: '16:00', pause: 30, erinnerung: 60 },
+      data: v ? Object.assign({}, v) : { farbe: '#A9B8CA', art: 'schicht', icon: 'kalender', beginn: '08:00', ende: '16:00', pause: 30, erinnerung: '' },
       fields: [{ k: 'name', l: T('Name', 'الاسم', 'Name'), req: 1 }, { k: 'kuerzel', l: T('Kürzel', 'الرمز', 'Short code'), req: 1 },
         { k: 'farbe', l: T('Farbe', 'اللون', 'Colour'), t: 'color' }, { k: 'icon', l: T('Icon', 'الأيقونة', 'Icon'), t: 'select', o: ICON_WAHL.map(x => ({ v: x, l: x })) },
         { k: 'art', l: T('Art', 'النوع', 'Type'), t: 'select', o: Object.entries(ART_L).map(([v, l]) => ({ v, l })) }, { k: 'ort', l: T('Ort', 'المكان', 'Place') },
         { k: 'beginn', l: T('Beginn (leer = ganztags)', 'البداية (فاضي = طول النهار)', 'Start (empty = all day)'), t: 'time' }, { k: 'ende', l: T('Ende', 'النهاية', 'End'), t: 'time' },
-        { k: 'pause', l: T('Pause (Minuten)', 'الاستراحة (دقايق)', 'Break (minutes)'), t: 'number' }, { k: 'lohn', l: T('Stundenlohn (€)', 'الأجر بالساعة (€)', 'Hourly wage (€)'), t: 'number', step: '0.01' },
-        { k: 'zNacht', l: T('Zulage Nacht (%)', 'زيادة ليل (%)', 'Night bonus (%)'), t: 'number' }, { k: 'zSonntag', l: T('Zulage Sonntag (%)', 'زيادة أحد (%)', 'Sunday bonus (%)'), t: 'number' },
-        { k: 'zFeiertag', l: T('Zulage Feiertag (%)', 'زيادة عيد (%)', 'Holiday bonus (%)'), t: 'number' }, { k: 'zFest', l: T('Fester Betrag je Schicht (€)', 'مبلغ ثابت لكل شفت (€)', 'Fixed amount per shift (€)'), t: 'number', step: '0.01' },
-        { k: 'erinnerung', l: T('Erinnerung vorher', 'التذكير قبل', 'Reminder before'), t: 'select', o: ERINNERUNG }, { k: 'notiz', l: T('Notiz', 'ملاحظة', 'Note'), t: 'textarea', full: 1, rows: 2 }],
+        { k: 'pause', l: T('Pause (Minuten)', 'الاستراحة (دقايق)', 'Break (minutes)'), t: 'number' },
+        { k: 'erinnerung', l: T('Erinnerung vorher', 'التذكير قبل', 'Reminder before'), t: 'select', o: ERINNERUNG_V() }, { k: 'notiz', l: T('Notiz', 'ملاحظة', 'Note'), t: 'textarea', full: 1, rows: 2 }],
       onSave: x => {
         x.pause = Number(x.pause) || 0; x.erinnerung = x.erinnerung === '' ? '' : Number(x.erinnerung);
+        if (v) ['lohn', 'zNacht', 'zSonntag', 'zFeiertag', 'zFest'].forEach(f => delete v[f]); // Lohn steht jetzt im Gehalt (gehalt.js)
         if (neu) { L('dpVorlagen').push(Object.assign({ id: uid(), kalId, pos: vorlagenVon(kalId).length }, x)); }
         else {
           const alt = Object.assign({}, v); Object.assign(v, x);
@@ -333,7 +344,7 @@
      Auswahl per Kästchen, „Kopieren“ oder „Ausschneiden“, im anderen Kalender „Einfügen“.
      Gleiches Kürzel im Ziel → die Vorlage dort wird ersetzt (ID bleibt, ihre Schichten übernehmen die neuen Zeiten).
      Ausschneiden: nach dem Einfügen verschwindet die Vorlage im Quellkalender, ihre Schichten behalten den Namen. */
-  const VFELDER = ['name', 'kuerzel', 'farbe', 'icon', 'art', 'beginn', 'ende', 'pause', 'ort', 'lohn', 'zNacht', 'zSonntag', 'zFeiertag', 'zFest', 'erinnerung', 'notiz'];
+  const VFELDER = ['name', 'kuerzel', 'farbe', 'icon', 'art', 'beginn', 'ende', 'pause', 'ort', 'erinnerung', 'notiz'];
   function ablageLeiste(akt) {
     const ids = vorlagenVon(akt.id).map(v => v.id); for (const id of [...DP.wahl]) if (!ids.includes(id)) DP.wahl.delete(id);
     const n = DP.wahl.size, a = DP.ablage, alle = ids.length && n === ids.length;
@@ -442,7 +453,7 @@
     const v = vorlage(s.vorlageId);
     const body = { summary: v ? v.name : (s.titel || '?'), description: s.notiz || '', location: v ? (v.ort || '') : '',
       extendedProperties: { private: { ohDp: s.id } },
-      reminders: { useDefault: false, overrides: v && v.erinnerung ? [{ method: 'popup', minutes: Number(v.erinnerung) }] : [] } };
+      reminders: { useDefault: false, overrides: erinnerungVon(v, s) && (v ? v.art === 'schicht' : !!s.beginn) ? [{ method: 'popup', minutes: erinnerungVon(v, s) }] : [] } };
     if (s.beginn) {
       const ende = s.ende || s.beginn, endTag = ende <= s.beginn ? dshift(s.datum, 1) : s.datum;
       body.start = { dateTime: s.datum + 'T' + s.beginn + ':00', timeZone: 'Europe/Berlin' }; body.end = { dateTime: endTag + 'T' + ende + ':00', timeZone: 'Europe/Berlin' };

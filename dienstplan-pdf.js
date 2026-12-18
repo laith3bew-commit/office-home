@@ -272,6 +272,10 @@
       blk(12, 'Tage im Monat', [['Gearbeitet', String(S_.arbeit)], ['davon Frühdienst', String(S_.tageFd)], ['davon Spätdienst', String(S_.tageSd)], ['Frei', String(S_.frei)], ['Urlaub', String(S_.urlaub)], ['Krank', String(S_.krank)]]);
       blk(114, 'Stunden', [['Frühdienst', hm(S_.fd)], ['Spätdienst', hm(S_.sd)], ['Teamsitzung / Schulung' + (S_.teamN ? ' (' + S_.teamN + '×)' : ''), hm(S_.team)], ['Urlaub', hm(S_.urlaubStd)], ['Krank', hm(S_.krankStd)],
         ['Pausen (' + S_.pausen + '×)', hm(S_.pause)], ['Gesamt', hm(S_.fd + S_.sd + S_.team + S_.urlaubStd + S_.krankStd)]]);
+      // Gehalt (gehalt.js, Leon 18.12.2026): voraussichtlicher Bruttobetrag je Gehalt, das Schichten dieses Kalenders nutzt
+      if (window.ohGehalt) { const gs = window.ohGehalt.fuerKalender(o.kalId, dIso(j, m, 1), dIso(j, m, n)).slice(0, 2);
+        gs.forEach((x, i) => { const yy = y + 40 + i * 4.6; g.text('Gehalt brutto (voraussichtlich) – ' + x.titel, 12, yy, { size: 8, bold: true, max: 150 }); g.text(x.text.replace(/\s+/g, ' '), 198, yy, { size: 8.5, bold: true, align: 'right' }); });
+        o.gehalt = gs.map(x => ({ titel: x.titel, summe: x.summe })); }
       // Fuß: Ort, Datum, Unterschrift
       const fy = 287; g.text(o.ort ? o.ort + ', ' : '', 12, fy - 1, { size: 9 }); g.linie(12 + (o.ort ? g.breite(o.ort + ', ', 9) : 0), fy, 90, fy, { farbe: '#1B2A44' });
       g.text('Unterschrift:', 105, fy - 1, { size: 9 }); g.linie(125, fy, 198, fy, { farbe: '#1B2A44' });

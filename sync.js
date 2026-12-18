@@ -166,7 +166,7 @@
      und nur Bereiche mit Recht „sehen“ oder „aendern“. Änderungen schreibt das Gerät nach von-<id>.enc ({seq, ops}); der Computer übernimmt
      nur Bereiche mit „aendern“ und nur Einträge des Profils, quittiert die seq und schickt die neue Fassung. */
   const BEREICHE = [
-    ['kalender', ['events'], 'Kalender', 'التقويم', 'Calendar'], ['dienstplan', ['dpKalender', 'dpVorlagen', 'dpSchichten', 'dpKalWeg'], 'Dienstplan', 'الدوام', 'Shift plan'],
+    ['kalender', ['events'], 'Kalender', 'التقويم', 'Calendar'], ['dienstplan', ['dpKalender', 'dpVorlagen', 'dpSchichten', 'dpKalWeg', 'dpGehalt'], 'Dienstplan', 'الدوام', 'Shift plan'],
     ['fristen', ['tasks'], 'Fristen & Aufgaben', 'المهل والمهام', 'Deadlines & tasks'], ['vorgaenge', ['cases'], 'Vorgänge', 'الملفات', 'Cases'],
     ['dokumente', ['documents', 'mappen'], 'Dokumente', 'المستندات', 'Documents'], ['briefe', ['letters'], 'Briefe', 'الرسائل', 'Letters'],
     ['finanzen', ['bookings'], 'Finanzen', 'المالية', 'Finances'], ['konten', ['assets'], 'Konten & Vermögen', 'الحسابات والأملاك', 'Accounts & assets'],
